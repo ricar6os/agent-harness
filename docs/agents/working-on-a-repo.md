@@ -44,14 +44,13 @@ Applies to every commit and PR, inside `repos/<name>` and in this meta repo.
 - Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/):
   `<type>(<scope>): <description>`, with `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`,
   `build` or `perf`; scope optional.
-- How a PR names its phase's issue depends on `x-tracker` in `openspec/config.yaml`:
-  - `linear`: the issue id is the **first word of the title's description**:
-    `feat(login): ABC-123 add magic-link sign-in`.
-  - `github`: no id in the title; the body says `Closes <owner>/<repo>#13`. Only a closing
-    keyword links the PR to the issue in GitHub; `Part of` is a plain mention. Merging the first
-    PR of the phase closes the issue.
-  - `none`, or no issue: a plain title, `fix(api): handle empty payload`.
-
-  Commits never carry an issue reference.
+- How commits and PRs name the task depends on `x-tracker` in `openspec/config.yaml`:
+  - `linear`: when the work has a task, its id is the **first word of the description**, in
+    every commit and in the PR title: `chore(auth): ABC-123 rotate the signing key`. Work
+    without a task has none. Nothing requires it: no hook or check can know whether a task exists.
+  - `github`: no id in the title or the commits; the PR body says `Closes <owner>/<repo>#13`.
+    Only a closing keyword links the PR to the issue in GitHub; `Part of` is a plain mention.
+    Merging the first PR of the phase closes the issue.
+  - `none`, or no task: a plain description, `fix(api): handle empty payload`.
 - The PR body is a **briefing** for a teammate who has not opened the code. Build title and body
   with the `create-pull-request` skill.

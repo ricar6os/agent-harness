@@ -30,5 +30,5 @@ x-linear-project:
   unstarted (Backlog, Todo), move it to the team's In Progress status. If it is already started,
   done or cancelled, leave it and mention it.
 - **Finished**: status type completed (Done).
-- **PR titles**: the phase's issue id is the first word of the description, in every repo of
-  that phase: `feat(login): ABC-123 add magic-link sign-in`.
+- **Commits and PR titles**: the phase's issue id is the first word of the description, in every
+  commit and PR of that phase, in every repo: `feat(login): ABC-123 add magic-link sign-in`.

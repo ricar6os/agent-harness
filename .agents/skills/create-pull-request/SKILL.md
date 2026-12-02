@@ -22,11 +22,11 @@ A reviewer must understand, verify and undo the PR without opening the code. A c
 
 Conventional Commits, `type(scope): description`, unless the repo's rules set another format. If the repo restricts scopes (a script, config or CI check validates titles), use one of them.
 
-When the PR implements a phase of a plan, the phase's issue reference sits at the end of its heading in `plan.md`, and its form decides where it goes:
+The work's task decides the rest. When the PR implements a phase of a plan, its reference sits at the end of the phase's heading in `plan.md`; otherwise it is the task the user named, if any. Its form decides where it goes:
 
-- A tracker id such as `[ABC-123]` is the first word of the description: `feat(login): ABC-123 add magic-link sign-in`.
+- A tracker id such as `[ABC-123]` is the first word of the description: `feat(login): ABC-123 add magic-link sign-in`. The branch's commits carry it the same way.
 - A GitHub issue such as `[#13]` stays out of the title and goes in the body ("Why").
-- No reference: a plain title.
+- No task: a plain title.
 
 ## 3. Body
 
