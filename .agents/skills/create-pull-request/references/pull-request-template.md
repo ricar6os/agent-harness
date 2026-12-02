@@ -1,6 +1,6 @@
 ## Why
 
-<!-- The problem, not the solution, in product vocabulary, 1-3 sentences. Link the OpenSpec change and the phase's issue, if any (GitHub: `Part of owner/repo#13`). -->
+<!-- The problem, not the solution, in product vocabulary, 1-3 sentences. Link the OpenSpec change and the phase's issue, if any (GitHub: `Closes owner/repo#13` on its own line, the keyword that links the PR to the issue). -->
 
 ## What changes
 

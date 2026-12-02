@@ -47,8 +47,9 @@ Applies to every commit and PR, inside `repos/<name>` and in this meta repo.
 - How a PR names its phase's issue depends on `x-tracker` in `openspec/config.yaml`:
   - `linear`: the issue id is the **first word of the title's description**:
     `feat(login): ABC-123 add magic-link sign-in`.
-  - `github`: no id in the title; the body says `Part of <owner>/<repo>#13` (never `Closes`, a
-    phase can have PRs in several repos).
+  - `github`: no id in the title; the body says `Closes <owner>/<repo>#13`. Only a closing
+    keyword links the PR to the issue in GitHub; `Part of` is a plain mention. Merging the first
+    PR of the phase closes the issue.
   - `none`, or no issue: a plain title, `fix(api): handle empty payload`.
 
   Commits never carry an issue reference.

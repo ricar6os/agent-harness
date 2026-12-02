@@ -84,7 +84,7 @@ x-tracker: linear   # or github, or none
 | `x-tracker` | Change | Phase | PR names its phase |
 | --- | --- | --- | --- |
 | `linear` | its own Linear project (label `Product: <slug>` when it has a product) | an issue, `[ABC-123]` | id in the title: `feat(x): ABC-123 add y` |
-| `github` | a parent issue in this workspace repo | a sub-issue, `[#13]` | `Part of <owner>/<repo>#13` in the body |
+| `github` | a parent issue in this workspace repo | a sub-issue, `[#13]` | `Closes <owner>/<repo>#13` in the body |
 | `none` | nothing | the checkboxes of `plan.md` | nothing |
 
 With a tracker, the [`openspec-tracker-sync` skill](../../.agents/skills/openspec-tracker-sync/SKILL.md)

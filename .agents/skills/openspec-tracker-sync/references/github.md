@@ -38,6 +38,9 @@ Write bodies to a file from `mktemp -d` and pass them with `--body-file`.
 - **Started**: when apply starts a phase, read its issue (`gh issue view <number> --repo <repo> --json state,assignees`).
   If it is open and has no assignee, assign it to whoever runs apply: `gh issue edit <number> --repo <repo> --add-assignee @me`.
   Otherwise leave it and mention it.
-- **Finished**: the issue is closed. Never close one: PRs say `Part of`, not `Closes`, because a
-  phase can have PRs in several repos.
-- **PR titles** carry no id. The body links the phase in "Why": `Part of <repo>#13`.
+- **Finished**: the issue is closed. Never close one by hand: merging a PR of the phase closes it,
+  because every PR says `Closes <repo>#13`. In a phase with PRs in several repos, that happens on
+  the first merge; the phase is finished only when all of them are merged.
+- **PR titles** carry no id. The body links the phase in "Why" with `Closes <repo>#13`, the
+  closing keyword that links the PR in the issue's Development panel (`Part of` would only
+  mention it).
