@@ -29,7 +29,7 @@ When instructions conflict, the first of these wins:
 
 ## Always
 
-- Commits and PR titles follow Conventional Commits: `type(scope): description`.
+- Commits and PR titles follow Conventional Commits: `type(scope): description`, with the task id first when there is one: `chore(auth): ABC-123 description`.
 - Work that spans several repos starts as an OpenSpec change (`openspec-propose`). Its `plan.md` splits the work into phases, `openspec-apply-change` implements one phase per run, and each phase gets one PR per repo.
 - Issues live in the tracker that `x-tracker` sets in `openspec/config.yaml`: `linear`, `github` or `none` (then `plan.md` is the only tracking). Use only that one.
 
