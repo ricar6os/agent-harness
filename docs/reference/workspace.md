@@ -24,6 +24,7 @@ scripts/link-skills.sh   link each repo's skills into .claude/skills/ and .agent
 scripts/session-sync.sh  run `make sync` at session start and print a one-line summary (see "Sync at session start")
 scripts/check.py         deterministic convention checks (`make check`)
 scripts/guard.py         agent guardrails: decides each tool call (see "Guardrails")
+scripts/agent-info.py    tool, model and reasoning effort of the running agent session, for `created_by` in plan.md
 tests/                   tests of the checker, the guardrails, the scripts and the OpenSpec CLI contract (`make test`)
 .github/workflows/harness-checks.yml  runs the checks and the tests on every pull request
 repos/<name>/            org repos (git-ignored; each one is its own git repository)

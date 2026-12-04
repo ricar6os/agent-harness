@@ -514,5 +514,52 @@ class SessionStartHookTests(unittest.TestCase):
         self.assertEqual((0, ""), (res.returncode, res.stdout))
 
 
+class AgentInfo(unittest.TestCase):
+    """scripts/agent-info.py reads the run's tool, model and effort from the agent's own records."""
+
+    AGENT_VARS = ("CODEX_THREAD_ID", "CODEX_HOME", "CLAUDE_CODE_SESSION_ID", "CLAUDE_EFFORT",
+                  "CLAUDE_CONFIG_DIR")
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp(prefix="agent-info-test-"))
+        self.addCleanup(shutil.rmtree, str(self.home), True)
+
+    def info(self, **env):
+        base = {k: v for k, v in os.environ.items() if k not in self.AGENT_VARS}
+        base.update(HOME=str(self.home), **env)
+        res = run([str(REPO / "scripts" / "agent-info.py")], REPO, env=base)
+        self.assertEqual(0, res.returncode, res.stderr)
+        return res.stdout
+
+    def jsonl(self, path, entries):
+        path.parent.mkdir(parents=True)
+        path.write_text("".join(json.dumps(e) + "\n" for e in entries) + "not json\n")
+
+    def test_claude_code_reads_the_turn_effort_and_the_model_of_the_last_reply(self):
+        self.jsonl(self.home / ".claude" / "projects" / "-ws" / "s1.jsonl", [
+            {"type": "assistant", "message": {"model": "claude-old"}},
+            {"type": "assistant", "message": {"model": "claude-opus-5-5"}},
+            {"type": "assistant", "message": {"model": "<synthetic>"}},
+        ])
+        self.assertEqual('tool: "Claude Code"\nmodel: "claude-opus-5-5"\nreasoning_effort: "xhigh"\n',
+                         self.info(CLAUDE_CODE_SESSION_ID="s1", CLAUDE_EFFORT="xhigh"))
+
+    def test_codex_reads_the_last_turn_context_of_the_rollout(self):
+        self.jsonl(self.home / ".codex" / "sessions" / "2026" / "12" / "01" / "rollout-2026-t1.jsonl", [
+            {"type": "turn_context", "payload": {"model": "gpt-a", "effort": "low"}},
+            {"type": "response_item", "payload": {"text": "turn_context"}},
+            {"type": "turn_context", "payload": {"model": "gpt-b", "effort": "high"}},
+        ])
+        self.assertEqual('tool: "Codex"\nmodel: "gpt-b"\nreasoning_effort: "high"\n',
+                         self.info(CODEX_THREAD_ID="t1"))
+
+    def test_values_without_a_source_are_unknown(self):
+        self.assertEqual('tool: "Claude Code"\nmodel: "unknown"\nreasoning_effort: "medium"\n',
+                         self.info(CLAUDE_CODE_SESSION_ID="missing", CLAUDE_EFFORT="medium"))
+        self.assertEqual('tool: "Codex"\nmodel: "unknown"\nreasoning_effort: "unknown"\n',
+                         self.info(CODEX_THREAD_ID="missing"))
+        self.assertEqual('tool: "unknown"\nmodel: "unknown"\nreasoning_effort: "unknown"\n', self.info())
+
+
 if __name__ == "__main__":
     unittest.main()
