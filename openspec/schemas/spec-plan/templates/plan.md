@@ -5,10 +5,8 @@ created_at: "<!-- YYYY-MM-DDTHH:MM:SSZ -->"
 
 created_by:
   tool: "<!-- e.g. Claude Code, Codex -->"
-  model:
-    name: "<!-- e.g. Claude Opus -->"
-    version: "<!-- e.g. 5.5 -->"
-    reasoning_effort: "<!-- low | medium | high -->"
+  model: "<!-- exact model id, e.g. claude-opus-5-5 -->"
+  reasoning_effort: "<!-- e.g. medium, high, xhigh -->"
 ---
 
 # <!-- Plan title -->

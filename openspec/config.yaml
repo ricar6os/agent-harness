@@ -16,6 +16,9 @@ context: |
   touches only that product's repos plus shared ones (entries without `products`). Split work
   spanning products into separate changes. Without `products` in repos.json, changes carry no
   x-product and spec paths start with the capability.
+  Run by: fill `created_by` and `implemented_by` in plan.md with the output of
+  `scripts/agent-info.py`, as printed. It reads the tool, model and reasoning effort that Claude Code
+  or Codex records for the running session.
 
 # Tracker hooks. They apply only when x-tracker is not none, and they are the same for every
 # tracker, so switching tracker is that one line.
