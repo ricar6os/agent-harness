@@ -28,6 +28,10 @@ two artifacts:
 - **One `plan.md`**: goal, decisions and phases. Each phase is a vertical slice worth having on
   its own, with its `**Repos:**` in deployment order, its contracts (naming the repo that provides
   each one that crosses repos), its test strategy and its tasks.
+- **No code in either.** Contracts are named and described in words (an endpoint by method and
+  path, an event, an error code), never written as code: apply writes the code and the pull
+  request shows it, so it is reviewed once, with its context. `make check` fails on a code block
+  in an active change (rule `change-no-code`).
 
 There is no `proposal.md`, `design.md` or `tasks.md`. Apply implements only the first phase with
 unchecked tasks: it works on a branch in each repo of the phase, runs each repo's check, commits
