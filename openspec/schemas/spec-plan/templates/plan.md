@@ -26,21 +26,25 @@ created_by:
 
 <!-- What this phase delivers -->
 
-**Depends on:** <!-- none, or the earlier phases this one needs: Phase 1, Phase 2 -->
+**Depends on:** <!-- none, or the earlier phases this one needs: Phase 1, Phase 2 (contract) -->
 
 **Repos:** <!-- api → web (multi-repo workspaces only) -->
+
+**Touches:** <!-- `path/`, `path/to/file` (only in a phase without group headings) -->
 
 **Contracts**
 
 | Contract | Provided by | What it does |
 | --- | --- | --- |
-| `<!-- endpoint, event, error code or export, by name -->` | <!-- repo (multi-repo workspaces only) --> | <!-- what it does or carries, in words --> |
+| `<!-- endpoint, event, error code or export, by name -->` | <!-- repo or group (only when it crosses them) --> | <!-- what it does or carries, in words --> |
 
 **Tests**
 
 - `<!-- test suite -->`: <!-- behaviours it covers -->
 
-#### <!-- repo (only in a phase with more than one repo: one heading per repo, over its tasks) -->
+#### <!-- group (only when the phase is split: a repo of the Repos line, or a part of the one repo) -->
+
+**Touches:** <!-- `path/`, `path/to/file`, from the root of the group's repo -->
 
 - [ ] <!-- task -->
 

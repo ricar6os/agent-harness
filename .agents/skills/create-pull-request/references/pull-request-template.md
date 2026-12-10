@@ -11,7 +11,7 @@
 ## Related PRs
 
 <!--
-Only for a change that spans repos; delete otherwise.
+Only when the phase has more than one PR (a change that spans repos, or groups of one repo built by different people); delete otherwise.
 List the PRs of this PR's phase, in the order of that phase's `**Repos:**` line in the change's plan.md, each with its PR link or "not opened yet" (in backticks if left as a placeholder). Mark this one.
 One line names the phases this phase depends on as already shipped or still open. Say so when this PR is stacked on the branch of one of them.
 Then one sentence: what must be merged and deployed before this PR, and what waits for it.

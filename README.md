@@ -70,7 +70,8 @@ else has taken a phase.
 
 `/openspec-propose` writes lean specs and one `plan.md`, `/openspec-apply-change` implements one
 phase per run and stops, and `/openspec-archive-change` merges the specs. `/create-pull-request`
-writes the PR of each phase. In a single repo the plan has no `**Repos:**` lines.
+writes the PR of each phase. In a single repo the plan has no `**Repos:**` lines, and a phase
+can still be split into groups, one per part of the repo, that different people build at once.
 
 ## Set up a new meta repo
 
@@ -179,12 +180,12 @@ A change goes through OpenSpec's skills, one phase per run:
 /openspec-explore How are duplicate orders handled today? Compare ways to give orders a durable id.
 /openspec-propose durable-order-identity, from what we just agreed.
 /openspec-apply-change durable-order-identity        # the first free phase, then review and open the PRs
-/openspec-apply-change durable-order-identity phase 3 api  # or the phase, and the repo of it, you take
+/openspec-apply-change durable-order-identity phase 3 api  # or the phase, and the group of it, you take
 /openspec-archive-change durable-order-identity
 ```
 
-Phases say which phases they depend on, so a team builds the independent ones, and the repos of
-one phase, at the same time: see [Several people on one change](docs/reference/specs.md#several-people-on-one-change).
+Phases say which phases they depend on, so a team builds the independent ones, and the groups
+of one phase, at the same time: see [Several people on one change](docs/reference/specs.md#several-people-on-one-change).
 
 ## Reference
 
