@@ -13,7 +13,7 @@
 <!--
 Only for a change that spans repos; delete otherwise.
 List the PRs of this PR's phase, in the order of that phase's `**Repos:**` line in the change's plan.md, each with its PR link or "not opened yet" (in backticks if left as a placeholder). Mark this one.
-One line names the earlier phases as already shipped or still open.
+One line names the phases this phase depends on as already shipped or still open. Say so when this PR is stacked on the branch of one of them.
 Then one sentence: what must be merged and deployed before this PR, and what waits for it.
 -->
 

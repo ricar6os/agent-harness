@@ -16,20 +16,23 @@ context: |
   touches only that product's repos plus shared ones (entries without `products`). Split work
   spanning products into separate changes. Without `products` in repos.json, changes carry no
   x-product and spec paths start with the capability.
-  Run by: fill `created_by` and `implemented_by` in plan.md with the output of
-  `scripts/agent-info.py`, as printed. It reads the tool, model and reasoning effort that Claude Code
-  or Codex records for the running session.
+  Run by: fill `created_by` in plan.md with the output of `scripts/agent-info.py`, as printed, and
+  each `Implemented by:` line with the same three values. It reads the tool, model and reasoning
+  effort that Claude Code or Codex records for the running session.
+  Taken work: with a tracker, the issue of a phase or of a repo of it says who has it, and apply
+  takes it there before writing code (the apply guidance below). Without one, the only sign is a
+  pushed branch of the phase, so the team agrees who takes what before starting.
 
 # Tracker hooks. They apply only when x-tracker is not none, and they are the same for every
 # tracker, so switching tracker is that one line.
 rules:
   plan:
-    - "Unless `x-tracker` at the top of openspec/config.yaml is none, run the openspec-tracker-sync skill after writing or editing plan.md. It keeps one issue per phase and writes its reference at the end of the phase heading."
+    - "Unless `x-tracker` at the top of openspec/config.yaml is none, run the openspec-tracker-sync skill after writing or editing plan.md. It keeps one issue per phase, and one per repo of a phase with several, writes each reference at the end of its heading, and mirrors `Depends on` as blocking relations."
 
 operations:
   apply:
     guidance:
-      - "Unless `x-tracker` in openspec/config.yaml is none: when starting a phase whose heading ends in an issue reference, mark that issue started as the State section of the openspec-tracker-sync skill says. That is the only tracker write apply makes."
+      - "Unless `x-tracker` in openspec/config.yaml is none: before writing code, take the issue of each piece of work the run picked (the repo's issue in a phase with repo headings, else the phase's), as the State section of the openspec-tracker-sync skill says. An issue that someone else started or is assigned means that work is taken: leave it and pick other work or stop. That is the only tracker write apply makes."
   archive:
     guidance:
-      - "Unless `x-tracker` in openspec/config.yaml is none: before archiving, run the openspec-tracker-sync skill and report every phase whose issue is not finished, leaving it unchanged; the user decides whether to archive anyway."
+      - "Unless `x-tracker` in openspec/config.yaml is none: before archiving, run the openspec-tracker-sync skill and report every phase or repo issue that is not finished, leaving it unchanged; the user decides whether to archive anyway."

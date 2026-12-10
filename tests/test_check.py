@@ -937,6 +937,42 @@ class ChangeNoCodeTests(Base):
         self.assertClean(self.rule("change-no-code"))
 
 
+class ChangePhaseDepsTests(Base):
+    def plan(self, body):
+        write(self.ws, "openspec/changes/add-x/plan.md", "# Plan\n\n## Phases\n\n" + body)
+        return self.rule("change-phase-deps")
+
+    def test_green(self):
+        self.assertClean(self.plan("### Phase 1: A [ABC-1]\n\n**Depends on:** none\n\n"
+                                   "### Phase 2: B\n\n**Depends on:** none\n\n#### api\n\n- [ ] x\n\n"
+                                   "### Phase 3: C\n\n**Depends on:** Phase 1, Phase 2\n"))
+
+    def test_phase_without_the_line(self):
+        vs = self.plan("### Phase 1: A\n\n**Depends on:** none\n\n### Phase 2: B\n\n- [ ] x\n")
+        self.assertViolation(vs, "change-phase-deps", "Phase 2 has no `**Depends on:**` line")
+        self.assertEqual([("openspec/changes/add-x/plan.md", 9)], [(v.path, v.line) for v in vs])
+
+    def test_a_dependency_must_be_an_earlier_phase(self):
+        vs = self.plan("### Phase 1: A\n\n**Depends on:** Phase 2\n\n### Phase 2: B\n\n**Depends on:** Phase 2, Phase 7\n")
+        self.assertEqual(["Phase 1 depends on Phase 2", "Phase 2 depends on Phase 2", "Phase 2 depends on Phase 7"],
+                         [v.message[:26] for v in vs])
+
+    def test_value_is_none_or_a_list_of_phases(self):
+        for value in ("", "the first phase", "Phase 1 and Phase 2", "None"):
+            with self.subTest(value=value):
+                vs = self.plan("### Phase 1: A\n\n**Depends on:** none\n\n### Phase 2: B\n\n**Depends on:** %s\n" % value)
+                self.assertViolation(vs, "change-phase-deps", "must be `none` or a list of earlier phases")
+
+    def test_the_line_of_another_section_does_not_count(self):
+        vs = self.plan("### Phase 1: A\n\n- [ ] x\n\n## Notes\n\n**Depends on:** none\n")
+        self.assertViolation(vs, "change-phase-deps", "Phase 1 has no")
+
+    def test_archived_changes_and_changes_without_a_plan_are_not_checked(self):
+        write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "### Phase 1: A\n")
+        write(self.ws, "openspec/changes/add-y/.openspec.yaml", "schema: spec-plan\n")
+        self.assertClean(self.rule("change-phase-deps"))
+
+
 class ConventionTextTests(unittest.TestCase):
     """Every rule's `convention` names a file of this repository and, when it names a section, a heading."""
 
@@ -986,7 +1022,7 @@ class CliTests(Base):
         code, out, _ = self.run_main("--list")
         self.assertEqual(0, code)
         self.assertEqual([r.id for r in check.RULES], [l.split()[0] for l in out.splitlines()])
-        self.assertEqual(10, len(check.RULES))
+        self.assertEqual(11, len(check.RULES))
 
     def test_skip_is_reported_and_counted(self):
         with mock.patch.object(check.shutil, "which", return_value=None):

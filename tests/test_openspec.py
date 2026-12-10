@@ -54,16 +54,33 @@ name: "add-greeting"
 
 ## Phases
 
-### Phase 1: Greeting endpoint [ABC-1]
+### Phase 1: Greeting [ABC-1]
+
+**Depends on:** none
 
 **Repos:** api → web
 
-- [x] api: add the endpoint
+#### api [ABC-2]
+
+- [x] Add the endpoint
+
+Implemented by: Claude Code, claude-opus-5-5, high, 2026-01-01T00:00:00Z
+PR: api add-greeting-phase-1 https://example.test/api/pull/1
+
+#### web [ABC-3]
+
+- [ ] Add the screen
+
+#### Verification
+
 - [ ] Run the verification command of every repo this phase touched.
 
-### Phase 2: Greeting screen
+### Phase 2: Farewell
 
-- [ ] web: add the screen
+**Depends on:** none
+
+- [ ] Add the farewell endpoint
+- [ ] Run the verification command of every repo this phase touched.
 """
 
 
@@ -155,9 +172,10 @@ class OpenSpecContractTests(unittest.TestCase):
         self.new_change()
         data = self.js("instructions", "apply", "--change", "add-greeting")
         self.assertEqual("ready", data["state"])
-        self.assertEqual({"total": 3, "complete": 1, "remaining": 2}, data["progress"])
+        self.assertEqual({"total": 5, "complete": 1, "remaining": 4}, data["progress"])
         self.assertEqual({"specs", "plan"}, set(data["contextFiles"]))
-        self.assertIn("Implement only the first phase with unchecked tasks", data["instruction"])
+        self.assertIn("Implement one phase, or the repos of one phase that the user named, then stop", data["instruction"])
+        self.assertIn("take the issue of each piece of work", " ".join(data["operationGuidance"]))
         self.assertIn("openspec-tracker-sync", " ".join(data["operationGuidance"]))
         self.assertIn("repos.json", data["context"])
 
@@ -174,7 +192,7 @@ class OpenSpecContractTests(unittest.TestCase):
     def test_list_counts_the_tasks_of_plan_md(self):
         self.new_change()
         changes = self.js("list")["changes"]
-        self.assertEqual([("add-greeting", 1, 3)], [(c["name"], c["completedTasks"], c["totalTasks"]) for c in changes])
+        self.assertEqual([("add-greeting", 1, 5)], [(c["name"], c["completedTasks"], c["totalTasks"]) for c in changes])
 
     def test_archive_merges_the_delta_and_moves_the_change(self):
         for path in ("greeting", "shop/greeting"):

@@ -1,6 +1,6 @@
 name: spec-plan
 version: 1
-description: Lean specs and one plan.md of vertical slice phases; apply implements one phase per run, in one or several repos
+description: Lean specs and one plan.md of vertical slice phases that state their dependencies; apply implements one phase per run, or some of its repos, so several people can work at once
 artifacts:
   - id: specs
     generates: "specs/**/*.md"
@@ -18,7 +18,7 @@ artifacts:
 
   - id: plan
     generates: plan.md
-    description: Goal, decisions and vertical slice phases, each with its repos, contracts, tests and tasks
+    description: Goal, decisions and vertical slice phases, each with its dependencies, repos, contracts, tests and tasks
     template: plan.md
     instruction: |
       Plan how to implement the specs. Keep it short: it is reviewed together with the specs.
@@ -27,14 +27,15 @@ artifacts:
 
       - Frontmatter: `created_at` is the output of `date -u +%Y-%m-%dT%H:%M:%SZ`. `created_by` records the tool, model and reasoning effort of this run, read from where the workspace context says, never written from memory: an agent cannot see its own reasoning effort. Write `unknown` for a value no source gives.
       - Decisions: choices and assumptions not stated in the request, one line each, naming the discarded alternative when it is not obvious. When a provider keeps an old contract shape alive for a transition, state the condition that ends it (a later phase, a release). End with what is out of scope.
-      - Phases: one phase per part of the change that is worth having on its own, even if the rest were never built. Parts that are only valuable together form one phase. A phase is a vertical slice through every layer and repo it needs, builds and passes verification alone, and never leaves the system in a wrong business state. Phases run in file order: a later phase may rely on every earlier one.
+      - Phases: one phase per part of the change that is worth having on its own, even if the rest were never built. Parts that are only valuable together form one phase. A phase is a vertical slice through every layer and repo it needs, builds and passes verification alone, and never leaves the system in a wrong business state.
+      - Depends on: every phase has the line. It lists the earlier phases whose code, data or contract this phase needs to build and pass verification (`Phase 1, Phase 3`), or `none`. List direct dependencies only, and never a later phase: file order stays a valid order to build in. Phases with no dependency between them are built at the same time by different people, so when a change can be sliced in two ways, pick the one with fewer dependencies.
       - Repos: when the workspace has more than one repo, each phase lists the repos it touches, by the name the workspace instructions use, in deployment order (`api → web`). Write `api, web` when they can ship in either order. Omit the line in a single-repo workspace.
       - Contracts: what the phase exposes to another repo or module, named and described in words, never written as code. API endpoints as a table of method and path with what each does; the fields a payload adds or changes, in a sentence; domain events, error codes with their status, tables another repo reads, package exports, application services and UI copy by name, each with one line on what it carries or does. For a contract that crosses repos, name the repo that provides it. Omit types without changes.
       - Tests: the test strategy of the phase, proving its behaviour with as few tests as possible. One acceptance test per user goal through the public API or UI, and unit tests for the rules, with cases picked by equivalence partitioning and boundary values. Between repos, use contract tests against the phase's Contracts instead of end-to-end runs. Never prove the same behaviour twice at different levels. List each suite with the behaviours it covers.
-      - Tasks: prefix each task with its repo in a multi-repo phase (`api: add the endpoint`). Cite the existing code to copy patterns from in the task that needs it.
-      - Each phase ends with the verification task of the template.
+      - Tasks: cite the existing code to copy patterns from in the task that needs it. In a phase with more than one repo, put each repo's tasks under its own `#### <repo>` heading, in the order of the Repos line, and write no task outside them: one person takes one repo and builds it against the phase's Contracts while another takes the next. A task that needs two repos is two tasks. A phase with one repo has no such headings.
+      - Each phase ends with the verification task of the template, under `#### Verification` when the phase has repo headings.
       - Only phase tasks are checkboxes: every `- [ ]` in this file counts as a task.
-      - Text in square brackets at the end of a phase heading is an issue id written by a tracker sync: keep it when editing.
+      - Text in square brackets at the end of a phase or repo heading is an issue id written by a tracker sync, and the `Implemented by:` and `PR:` lines under the tasks are written by apply and by the pull request: keep them when editing.
     requires:
       - specs
 
@@ -42,12 +43,15 @@ apply:
   requires: [plan]
   tracks: plan.md
   instruction: |
-    Implement only the first phase with unchecked tasks, then stop. This overrides any instruction to
-    keep going through every remaining task: the tasks of later phases wait for the next run.
+    Implement one phase, or the repos of one phase that the user named, then stop. This overrides any
+    instruction to keep going through every remaining task: the rest waits for another run, which
+    may be someone else's and may be running now.
 
-    1. Resolve each repo of the phase (its checkout and its verification command) as the workspace instructions say. Work on a branch in each repo, never on its default branch.
-    2. Implement the tasks in the phase's repo order and check off each one as you finish it.
-    3. Run the verification task in every repo the phase touched. Fix what fails before going on.
-    4. Add or update in the frontmatter `implemented_by` (same shape as `created_by`, for the tool, model and reasoning effort of this run, read the same way), `last_implementation_at` (the output of `date -u +%Y-%m-%dT%H:%M:%SZ`), and `completed: true` after the last phase. Rewrite the Next step.
-    5. Commit the phase as one conventional commit in each repo it touched, and plan.md in the repo that holds the change. Never push or open a pull request.
-    6. Stop and report what changed per repo. The next phase starts only when the user runs apply again.
+    1. Pick the work. A phase is free when it has unchecked tasks and every phase of its `**Depends on:**` line has all its tasks checked in this checkout's plan.md. A repo of a phase with repo headings is free when it has unchecked tasks. Neither is free once someone else has taken it: the workspace instructions say how to tell, and a branch of the phase that exists on a repo's remote but not in this checkout always counts as taken. The user's choice (`phase 2`, `phase 2 api`) decides; without one, take the first free phase in file order and every free repo of it. When the chosen phase waits for a dependency or someone else has it, or when nothing is free, write no code: stop and say what each remaining phase waits for and who has it. Build on the branch of an unmerged dependency only when the user says to.
+    2. Take it before writing code, as the workspace instructions say, so nobody else starts the same work.
+    3. Resolve each repo of the run (its checkout and its verification command) as the workspace instructions say. Work on a branch in each repo, never on its default branch.
+    4. Implement the tasks in the phase's repo order and check off each one as you finish it. Build a repo whose provider is not in this checkout against the phase's Contracts, and prove it with the contract tests of the phase's Tests.
+    5. Run the verification command in every repo the run touched. Fix what fails before going on. Check the phase's own verification task only when every other task of the phase is checked in this checkout and you checked the phase's behaviour with all its repos together; otherwise leave it unchecked, for a run of that phase once every repo is there.
+    6. Under the tasks the run implemented (at the end of each repo's group, or of a phase without groups) add one line: `Implemented by: <tool>, <model>, <reasoning effort>, <timestamp>`, with the values read as for `created_by` and the output of `date -u +%Y-%m-%dT%H:%M:%SZ`. Change nothing else outside the phase: another run may be editing the other phases, and two runs that edit the same lines of plan.md cannot be merged.
+    7. Commit the run as one conventional commit in each repo it touched, and plan.md in the repo that holds the change. Never push or open a pull request.
+    8. Stop and report what changed per repo, whether the phase still waits for its verification task, and which phases are free now.

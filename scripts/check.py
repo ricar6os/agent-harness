@@ -1028,6 +1028,64 @@ def check_change_no_code(root):
 
 
 # ---------------------------------------------------------------------------------------------
+# 11. change-phase-deps
+# ---------------------------------------------------------------------------------------------
+
+PHASE_HEADING_RE = re.compile(r"^###\s+Phase\s+(\d+)\b")
+SECTION_HEADING_RE = re.compile(r"^#{1,3}\s")
+DEPENDS_RE = re.compile(r"^\*\*Depends on:\*\*(.*)$")
+DEPENDS_VALUE_RE = re.compile(r"Phase \d+(?:, Phase \d+)*")
+
+
+@rule("change-phase-deps", "every phase of an active change says which earlier phases it depends on",
+      "openspec/schemas/spec-plan/schema.yaml")
+def check_change_phase_deps(root):
+    """Apply reads the line to tell which phases can be built at the same time."""
+    out = []
+    root = Path(root)
+    active, _ = list_change_dirs(root)
+    for change in active:
+        text = read_text(change / "plan.md")
+        if text is None:
+            continue
+        rel = relpath(root, change / "plan.md")
+        earlier, phase = set(), None          # phase: [number, heading line, has the line]
+
+        def close(current):
+            if current and not current[2]:
+                out.append(Violation("change-phase-deps", rel, current[1],
+                                     "Phase %d has no `**Depends on:**` line. Add `**Depends on:** none`, or the "
+                                     "earlier phases it needs: `**Depends on:** Phase 1, Phase 2`." % current[0]))
+            if current:
+                earlier.add(current[0])
+
+        for number, line in enumerate(text.splitlines(), 1):
+            if SECTION_HEADING_RE.match(line):
+                close(phase)
+                found = PHASE_HEADING_RE.match(line)
+                phase = [int(found.group(1)), number, False] if found else None
+                continue
+            found = DEPENDS_RE.match(line) if phase else None
+            if not found:
+                continue
+            phase[2] = True
+            value = found.group(1).strip()
+            if value == "none":
+                continue
+            if not DEPENDS_VALUE_RE.fullmatch(value):
+                out.append(Violation("change-phase-deps", rel, number,
+                                     "`**Depends on:**` must be `none` or a list of earlier phases, "
+                                     "`Phase 1, Phase 2`; it is %r." % value))
+                continue
+            for dep in sorted(set(int(n) for n in re.findall(r"\d+", value)) - earlier):
+                out.append(Violation("change-phase-deps", rel, number,
+                                     "Phase %d depends on Phase %d, which is not an earlier phase of this plan. "
+                                     "A phase depends only on phases above it." % (phase[0], dep)))
+        close(phase)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------------------------
 

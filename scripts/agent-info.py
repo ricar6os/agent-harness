@@ -2,8 +2,8 @@
 """Print the tool, model and reasoning effort of the agent run that calls this script.
 
 Usage:
-  scripts/agent-info.py     # from the agent's shell tool; prints YAML for `created_by` and
-                            # `implemented_by` in an OpenSpec plan.md
+  scripts/agent-info.py     # from the agent's shell tool; prints YAML for `created_by` and the
+                            # values of an `Implemented by:` line in an OpenSpec plan.md
 
 An agent cannot see its own reasoning effort, so it must not write it from memory. This script
 reads what the agent tool itself records for the running session:
