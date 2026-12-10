@@ -45,20 +45,23 @@ Run apply again for another phase.
 /openspec-apply-change durable-order-identity        # the first free phase, then review and open the PRs
 /openspec-apply-change durable-order-identity phase 3      # a phase of your choice
 /openspec-apply-change durable-order-identity phase 3 api  # one repo of it
+/openspec-apply-change durable-order-identity phase 4, built on phase 3  # before phase 3 merges
 /openspec-archive-change durable-order-identity
 ```
 
 ### Several people on one change
 
 A plan is a graph, not a queue. A phase is free when the phases of its `**Depends on:**` line
-are done, so two phases with no dependency between them are built at the same time. Inside a
+are merged, so two phases with no dependency between them are built at the same time. Inside a
 phase with several repos, each repo's tasks sit under their own heading and each repo can be
 taken by a different person, who builds it against the phase's contracts.
 
 | Question | Answer |
 | --- | --- |
 | Which phase does apply pick? | The one you name, else the first free one that nobody has taken. It stops when the phase waits for another or someone else has it. |
-| How does it know a phase is taken? | The tracker: its issue is started by or assigned to someone else. Apply takes the issue (assigned to you, In Progress) before it writes code. With `x-tracker: none`, only a pushed branch of the phase shows it. |
+| How does it know a phase is taken? | The tracker: its issue is started by or assigned to someone else. Apply takes the issue (assigned to you, In Progress) before it writes code. With `x-tracker: none` nothing records a take, so one developer works on the change. |
+| When is a dependency done? | When it is merged: all its tasks checked in `plan.md` on the default branch. A phase you built and have not merged does not free the phases that depend on it. Apply tells you, and you either merge it or ask to build on its branch. |
+| Can I run several sessions at once? | Yes, each in its own checkout (a meta worktree has its own checkout of every repo). With a tracker, an unnamed run skips the work you started from another checkout. Without one, name a different phase in each session. |
 | How do I know whether something is in progress? | Look at the tracker, when you use one: an issue is taken before any code is written, long before its PR merges. `plan.md` on the default branch shows only merged work. |
 | Where do people see what is free? | In the tracker: one issue per phase, blocked by the issues of the phases it depends on, and one sub-issue per repo of a phase with several. |
 | What does everyone start from? | The change merged into the default branch: open its PR (specs and `plan.md`) before the first apply. |

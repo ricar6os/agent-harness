@@ -22,7 +22,8 @@ and verify with `make check` and `make test` instead of `make repo-check`.
    the phase. In this workspace repo, a run that implements only some repos of a phase adds
    them (`<change>-phase-<N>-api`), because someone else's run of the same phase has its own
    branch here. When the user says to build on a phase that is not merged yet, start each branch
-   from that phase's branch instead (`origin/<change>-phase-<K>`).
+   from that phase's branch instead: the local one when this checkout built the phase, else the
+   one on `origin`.
 4. Make the change and run `make repo-check REPO=<name>`. When the manifest declares no `check` for
    the repo, find its command (its `AGENTS.md`, Makefile, package.json, pyproject.toml, CI), run
    it, and propose adding it as `check` in `repos.json`. Commit inside the repo, with a message
@@ -51,14 +52,20 @@ by different people. What makes that work:
 - **Take work before starting it.** `/openspec-apply-change <change>` takes the first phase that
   is free; `phase 2` or `phase 2 api` after the name picks one. Apply takes the work in the
   tracker before it writes code and stops when someone else has it (skill
-  `openspec-tracker-sync`, "State"). With `x-tracker: none` the only sign is a pushed branch of
-  the phase, so agree who takes what.
+  `openspec-tracker-sync`, "State").
+- **One person, several sessions.** Each session works in its own checkout; a meta worktree
+  has its own checkout of every repo. With a tracker, a session leaves alone the work the same
+  person started from another checkout, unless the user names it. With `x-tracker: none`
+  nothing records a take, so one developer works on the change and names a different phase in
+  each session (`phase 2`), because every unnamed run takes the first free phase.
 - **To know what is in progress, read the tracker**, when the workspace uses one. Apply takes
   an issue before it writes code, so the tracker shows work long before anything merges. The
   checkboxes of `plan.md` on the default branch show only merged work: an unchecked task there
   may be half built on someone's branch.
-- **A phase that depends on another** waits until that phase's tasks are checked in your
-  checkout: sync after its PRs merge. Building on its unmerged branch is the user's call.
+- **A phase that depends on another** waits until that phase is merged: all its tasks checked
+  in `plan.md` on the default branch. Tasks checked only in your checkout, on the branch of a
+  phase you built and have not merged, do not count. Building on its unmerged branch is the
+  user's call. Apply says when that is possible.
 - **A repo without its provider** is built against the phase's Contracts and proved with the
   contract tests. The phase's verification task stays unchecked until one run has every repo of
   the phase: after the repo PRs merge, run apply for that phase once more.

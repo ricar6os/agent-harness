@@ -66,9 +66,17 @@ repo headings, and the phase's in a phase without them. Fetch the issue first:
 | The issue is | Do |
 | --- | --- |
 | Not started, and unassigned or assigned to whoever runs apply | Take it: mark it started and assign it to them, as the tracker's reference says. |
-| Started and assigned to whoever runs apply | Nothing: the run continues their work. |
+| Started and assigned to whoever runs apply, and this checkout holds that work or the user named it for this run | Nothing: the run continues their work. |
+| Started and assigned to whoever runs apply, in any other case | Do not write. Another session of theirs has it, so that work is taken: tell apply, which picks other work or stops. |
 | Assigned to someone else, or started and unassigned | Do not write. That work is taken: tell apply, which picks other work or stops, and name who has it. |
 | Finished or cancelled while its tasks are unchecked | Do not write. Stop and report the disagreement. |
+
+The tracker records who has an issue, not which session. One person can run several sessions
+at once, each in its own checkout, and each would read a started issue as its own. A checkout
+holds the work of an issue when the repo that work is built in is on the branch made for it,
+or when `plan.md` there has tasks of it checked that the default branch has not. When the user
+names work that another checkout holds (`phase 2`, `phase 2 api`), continue on the branch that
+already has it.
 
 After taking a repo's issue, mark the phase's issue started when it is not, without assigning
 it. Never move an issue backwards, never write state during a sync or an archive, and never

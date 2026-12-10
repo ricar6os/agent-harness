@@ -20,8 +20,12 @@ context: |
   each `Implemented by:` line with the same three values. It reads the tool, model and reasoning
   effort that Claude Code or Codex records for the running session.
   Taken work: with a tracker, the issue of a phase or of a repo of it says who has it, and apply
-  takes it there before writing code (the apply guidance below). Without one, the only sign is a
-  pushed branch of the phase, so the team agrees who takes what before starting.
+  takes it there before writing code (the apply guidance below). The tracker records the
+  person, not the session, so an issue the same person started counts as taken in every
+  checkout that does not hold that work, unless the user names the work for the run. Without a
+  tracker nothing records a take, so one developer works on the change and, when running
+  several sessions at once, names a different phase in each (`phase 2`), because every unnamed
+  run takes the first free phase.
 
 # Tracker hooks. They apply only when x-tracker is not none, and they are the same for every
 # tracker, so switching tracker is that one line.
@@ -32,7 +36,7 @@ rules:
 operations:
   apply:
     guidance:
-      - "Unless `x-tracker` in openspec/config.yaml is none: before writing code, take the issue of each piece of work the run picked (the repo's issue in a phase with repo headings, else the phase's), as the State section of the openspec-tracker-sync skill says. An issue that someone else started or is assigned means that work is taken: leave it and pick other work or stop. That is the only tracker write apply makes."
+      - "Unless `x-tracker` in openspec/config.yaml is none: before writing code, take the issue of each piece of work the run picked (the repo's issue in a phase with repo headings, else the phase's), as the State section of the openspec-tracker-sync skill says. An issue that someone else started or is assigned means that work is taken, and so does one the same person started from another checkout, unless the user named that work: leave it and pick other work or stop. That is the only tracker write apply makes."
   archive:
     guidance:
       - "Unless `x-tracker` in openspec/config.yaml is none: before archiving, run the openspec-tracker-sync skill and report every phase or repo issue that is not finished, leaving it unchanged; the user decides whether to archive anyway."
