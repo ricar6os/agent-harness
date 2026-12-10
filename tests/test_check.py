@@ -915,6 +915,28 @@ def headings_of(text):
     return headings
 
 
+class ChangeNoCodeTests(Base):
+    def test_green(self):
+        write(self.ws, "openspec/changes/add-x/plan.md",
+              "# Plan\n\n| Contract | What it does |\n| --- | --- |\n| `POST /x` | Creates an x |\n")
+        self.assertClean(self.rule("change-no-code"))
+
+    def test_code_block_in_a_plan(self):
+        write(self.ws, "openspec/changes/add-x/plan.md", "# Plan\n\n```python\nclass X: ...\n```\n")
+        vs = self.rule("change-no-code")
+        self.assertViolation(vs, "change-no-code", "a code block in a change")
+        self.assertEqual(("openspec/changes/add-x/plan.md", 3), (vs[0].path, vs[0].line))
+
+    def test_each_block_counts_once(self):
+        write(self.ws, "openspec/changes/add-x/specs/x/spec.md",
+              "~~~\na\n~~~\n\n````\n```\n````\n")
+        self.assertEqual([1, 5], [v.line for v in self.rule("change-no-code")])
+
+    def test_archived_changes_are_not_checked(self):
+        write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "```\ncode\n```\n")
+        self.assertClean(self.rule("change-no-code"))
+
+
 class ConventionTextTests(unittest.TestCase):
     """Every rule's `convention` names a file of this repository and, when it names a section, a heading."""
 
@@ -964,7 +986,7 @@ class CliTests(Base):
         code, out, _ = self.run_main("--list")
         self.assertEqual(0, code)
         self.assertEqual([r.id for r in check.RULES], [l.split()[0] for l in out.splitlines()])
-        self.assertEqual(9, len(check.RULES))
+        self.assertEqual(10, len(check.RULES))
 
     def test_skip_is_reported_and_counted(self):
         with mock.patch.object(check.shutil, "which", return_value=None):

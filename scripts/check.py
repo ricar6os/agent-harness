@@ -993,6 +993,41 @@ def check_agents_map(root):
 
 
 # ---------------------------------------------------------------------------------------------
+# 10. change-no-code
+# ---------------------------------------------------------------------------------------------
+
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+@rule("change-no-code", "the plan and specs of an active change hold no code block",
+      "openspec/schemas/spec-plan/schema.yaml")
+def check_change_no_code(root):
+    """Archived changes are history and are not checked."""
+    out = []
+    root = Path(root)
+    active, _ = list_change_dirs(root)
+    for change in active:
+        for path in sorted(change.rglob("*.md")):
+            text = read_text(path)
+            if text is None:
+                continue
+            fence = None
+            for number, line in enumerate(text.splitlines(), 1):
+                found = FENCE_RE.match(line)
+                if not found:
+                    continue
+                marker = found.group(1)
+                if fence is None:
+                    fence = marker
+                    out.append(Violation("change-no-code", relpath(root, path), number,
+                                         "a code block in a change. Name the endpoint, event, error code or "
+                                         "file in backticks and say what it does in words; apply writes the code."))
+                elif marker[0] == fence[0] and len(marker) >= len(fence) and not line.strip()[len(marker):].strip():
+                    fence = None
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------------------------
 

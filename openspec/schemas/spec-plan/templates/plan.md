@@ -30,10 +30,9 @@ created_by:
 
 **Contracts**
 
-```<!-- language -->
-<!-- Contract type (provided by <repo>), as a comment -->
-<!-- signature -->
-```
+| Contract | Provided by | What it does |
+| --- | --- | --- |
+| `<!-- endpoint, event, error code or export, by name -->` | <!-- repo (multi-repo workspaces only) --> | <!-- what it does or carries, in words --> |
 
 **Tests**
 
