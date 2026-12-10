@@ -9,8 +9,8 @@ The workflow skills are OpenSpec's own, installed by `openspec init` (see `READM
 | Step | Skill | Result with the `spec-plan` schema |
 | ---- | ----- | ---------------------------------- |
 | Explore (optional) | `openspec-explore` | A shared understanding in the conversation. |
-| Propose | `openspec-propose` | `openspec/changes/<name>/` with lean delta specs and one `plan.md` of phases. No `proposal.md`, `design.md` or `tasks.md`. |
-| Apply, once per phase | `openspec-apply-change` | The first phase with unchecked tasks, implemented and verified, with one commit per repo. Then it stops, even though the skill's own text says to continue through every task: the schema's apply rule decides. |
+| Propose | `openspec-propose` | `openspec/changes/<name>/` with lean delta specs and one `plan.md` of phases, each saying which phases it depends on. No `proposal.md`, `design.md` or `tasks.md`. |
+| Apply, once per phase | `openspec-apply-change` | One phase, implemented and verified, with one commit per repo: the one the user names (`phase 2`, or `phase 2 api` for one repo of it), else the first that is free. Then it stops, even though the skill's own text says to continue through every task: the schema's apply rule decides. |
 | Archive | `openspec-archive-change` | Delta specs merged into `openspec/specs/`, the change moved to `openspec/changes/archive/`. |
 
 When one of those skills is missing in the session, tell the user to run `openspec init`; do not write the artifacts from memory.
@@ -19,10 +19,11 @@ When one of those skills is missing in the session, tell the user to run `opensp
 
 | Rule | Written in full in |
 | ---- | ------------------ |
-| What specs and `plan.md` contain; what apply does in a phase | `openspec/schemas/spec-plan/schema.yaml` and its templates. The CLI hands them to the skills. |
+| What specs and `plan.md` contain; which phase apply picks and what it does in it | `openspec/schemas/spec-plan/schema.yaml` and its templates. The CLI hands them to the skills. |
+| How several people work on one change at the same time | [working-on-a-repo.md](working-on-a-repo.md), "Several people on one change" |
 | How a repo named in a plan is found; products | The `context:` of `openspec/config.yaml` |
-| When the tracker is synced | The `rules:` and `operations:` of `openspec/config.yaml` |
-| Which tracker mirrors the phases, and how | `x-tracker` in `openspec/config.yaml`; conventions in [issue-tracker.md](issue-tracker.md); procedure in skill `openspec-tracker-sync` |
+| When the tracker is synced, and when apply takes an issue | The `rules:` and `operations:` of `openspec/config.yaml` |
+| Which tracker mirrors the phases, and how; who has taken a phase or a repo of it | `x-tracker` in `openspec/config.yaml`; conventions in [issue-tracker.md](issue-tracker.md); procedure in skill `openspec-tracker-sync` |
 | Branches, commits, one PR per repo and phase | [working-on-a-repo.md](working-on-a-repo.md) |
 
 ## Products and trackers

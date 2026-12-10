@@ -19,7 +19,10 @@ and verify with `make check` and `make test` instead of `make repo-check`.
    detached at `origin/<branch>`:
    `git -C repos/<name> checkout -b <type>/<short-slug>` (for example `feat/…`, `fix/…`, `chore/…`).
    For a phase of an OpenSpec change the slug is `<change>-phase-<N>`, the same in every repo of
-   the phase.
+   the phase. In this workspace repo, a run that implements only some repos of a phase adds
+   them (`<change>-phase-<N>-api`), because someone else's run of the same phase has its own
+   branch here. When the user says to build on a phase that is not merged yet, start each branch
+   from that phase's branch instead (`origin/<change>-phase-<K>`).
 4. Make the change and run `make repo-check REPO=<name>`. When the manifest declares no `check` for
    the repo, find its command (its `AGENTS.md`, Makefile, package.json, pyproject.toml, CI), run
    it, and propose adding it as `check` in `repos.json`. Commit inside the repo, with a message
@@ -29,13 +32,39 @@ and verify with `make check` and `make test` instead of `make repo-check`.
 5. Push, then open the PR from inside the repo:
    `git -C repos/<name> push -u origin HEAD`, then use the `create-pull-request` skill (title,
    body, `gh pr create`). Pushing to a branch that already has an open PR: use the skill again.
-6. A phase of an OpenSpec change: apply implements one phase of `plan.md` per run, with one
-   commit per repo, and stops. Then open one PR per repo of that phase, in the order of the phase's
-   `**Repos:**` line; the `create-pull-request` skill records each PR under the phase and links the
-   sibling PRs. This workspace repo is one more repo of every phase, and the last: its branch
-   carries the change's files (`plan.md` with the checked tasks and the PR links), and its PR is
-   opened after the others.
+6. A phase of an OpenSpec change: apply implements one phase of `plan.md` per run, or the repos
+   of it that the user named, with one commit per repo, and stops. Then open one PR per repo of
+   the run, in the order of the phase's `**Repos:**` line; the `create-pull-request` skill records
+   each PR under the tasks it implements and links the sibling PRs. This workspace repo is one more
+   repo of every run, and the last: its branch carries the change's files (`plan.md` with the
+   checked tasks and the PR links), and its PR is opened after the others.
 7. Do not merge PRs, force-push, rewrite history or delete branches unless the user asks.
+
+## Several people on one change
+
+Phases with no dependency between them, and the repos of one phase, are built at the same time
+by different people. What makes that work:
+
+- **Merge the change first.** A change that more than one person implements reaches this repo's
+  default branch through its own PR (specs and `plan.md`, with the issue references the tracker
+  sync wrote) before the first apply. Everyone then starts from the same plan.
+- **Take work before starting it.** `/openspec-apply-change <change>` takes the first phase that
+  is free; `phase 2` or `phase 2 api` after the name picks one. Apply takes the work in the
+  tracker before it writes code and stops when someone else has it (skill
+  `openspec-tracker-sync`, "State"). With `x-tracker: none` the only sign is a pushed branch of
+  the phase, so agree who takes what.
+- **To know what is in progress, read the tracker**, when the workspace uses one. Apply takes
+  an issue before it writes code, so the tracker shows work long before anything merges. The
+  checkboxes of `plan.md` on the default branch show only merged work: an unchecked task there
+  may be half built on someone's branch.
+- **A phase that depends on another** waits until that phase's tasks are checked in your
+  checkout: sync after its PRs merge. Building on its unmerged branch is the user's call.
+- **A repo without its provider** is built against the phase's Contracts and proved with the
+  contract tests. The phase's verification task stays unchecked until one run has every repo of
+  the phase: after the repo PRs merge, run apply for that phase once more.
+- **`plan.md` merges without conflicts** because each run edits only its own lines: the
+  checkboxes of its tasks, and the `Implemented by:` and `PR:` lines under them. Edit nothing
+  else in the plan on a phase branch; a change to the plan itself goes in its own PR.
 
 ## Commits & PRs
 
@@ -44,13 +73,15 @@ Applies to every commit and PR, inside `repos/<name>` and in this meta repo.
 - Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/):
   `<type>(<scope>): <description>`, with `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`,
   `build` or `perf`; scope optional.
-- How commits and PRs name the task depends on `x-tracker` in `openspec/config.yaml`:
+- How commits and PRs name the task depends on `x-tracker` in `openspec/config.yaml`. For a
+  phase of a plan, the task is the issue of the repo's heading in `plan.md` when the phase has one
+  heading per repo, else the issue of the phase's heading (skill `create-pull-request`, "Title"):
   - `linear`: when the work has a task, its id is the **first word of the description**, in
     every commit and in the PR title: `chore(auth): ABC-123 rotate the signing key`. Work
     without a task has none. Nothing requires it: no hook or check can know whether a task exists.
   - `github`: no id in the title or the commits; the PR body says `Closes <owner>/<repo>#13`.
     Only a closing keyword links the PR to the issue in GitHub; `Part of` is a plain mention.
-    Merging the first PR of the phase closes the issue.
+    Merging the PR closes the issue it names.
   - `none`, or no task: a plain description, `fix(api): handle empty payload`.
 - The PR body is a **briefing** for a teammate who has not opened the code. Build title and body
   with the `create-pull-request` skill.

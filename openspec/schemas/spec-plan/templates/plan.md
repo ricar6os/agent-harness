@@ -26,6 +26,8 @@ created_by:
 
 <!-- What this phase delivers -->
 
+**Depends on:** <!-- none, or the earlier phases this one needs: Phase 1, Phase 2 -->
+
 **Repos:** <!-- api → web (multi-repo workspaces only) -->
 
 **Contracts**
@@ -38,9 +40,10 @@ created_by:
 
 - `<!-- test suite -->`: <!-- behaviours it covers -->
 
-- [ ] <!-- repo: task -->
+#### <!-- repo (only in a phase with more than one repo: one heading per repo, over its tasks) -->
+
+- [ ] <!-- task -->
+
+#### Verification
+
 - [ ] Run the verification command of every repo this phase touched and check the phase's behaviour in the running app. Fix issues if any.
-
-## Next step
-
-Run `/openspec-apply-change` to implement Phase 1.

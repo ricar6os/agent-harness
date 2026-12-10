@@ -22,7 +22,7 @@ A reviewer must understand, verify and undo the PR without opening the code. A c
 
 Conventional Commits, `type(scope): description`, unless the repo's rules set another format. If the repo restricts scopes (a script, config or CI check validates titles), use one of them.
 
-The work's task decides the rest. When the PR implements a phase of a plan, its reference sits at the end of the phase's heading in `plan.md`; otherwise it is the task the user named, if any. Its form decides where it goes:
+The work's task decides the rest. When the PR implements a phase of a plan, its reference sits at the end of a heading in `plan.md`: the heading of this PR's repo (`#### api [ABC-124]`) when the phase has one heading per repo, else the phase's heading. The PR of the repo that holds the change takes the phase's reference when its branch checks the phase's verification task, otherwise the reference of the first repo its branch implemented. A PR outside a plan takes the task the user named, if any. Its form decides where it goes:
 
 - A tracker id such as `[ABC-123]` is the first word of the description: `feat(login): ABC-123 add magic-link sign-in`. The branch's commits carry it the same way.
 - A GitHub issue such as `[#13]` stays out of the title and goes in the body ("Why").
@@ -32,9 +32,9 @@ The work's task decides the rest. When the PR implements a phase of a plan, its 
 
 `gh pr create --body` ignores templates. Shell variables do not survive between tool calls, so run `mktemp -d` once, note the absolute path it prints, and write that literal path in every later command; `<tmp>` below stands for it. Copy the template to `<tmp>/pr-body.md`, fill it, delete the sections that do not apply and every HTML comment, and pass it with `--body-file`. Remove the directory when done (`rm -r <tmp>`).
 
-- **Why**: the problem, not the solution, in product vocabulary. When the PR implements a phase of a plan, link the change and, when there is one, the phase's issue: the tracker's issue, or `Closes <owner>/<repo>#13` for a GitHub issue, on a line of its own. Only a closing keyword (`Closes`, `Fixes`, `Resolves`) followed directly by the reference links the PR in the issue's Development panel; any other wording, such as `Part of`, is a plain mention. Every PR of the phase carries it, so the issue closes when the first of them merges into its repo's default branch. The change link is the URL of the change's folder (`openspec/changes/<change>/`) in the repo that holds it, on its default branch (`gh repo view --json url,defaultBranchRef`, run in that repo), or on the change's branch while it is unmerged.
+- **Why**: the problem, not the solution, in product vocabulary. When the PR implements a phase of a plan, link the change and, when there is one, the issue of section 2: the tracker's issue, or `Closes <owner>/<repo>#13` for a GitHub issue, on a line of its own. Only a closing keyword (`Closes`, `Fixes`, `Resolves`) followed directly by the reference links the PR in the issue's Development panel; any other wording, such as `Part of`, is a plain mention. The issue closes when the PR merges into its repo's default branch. The change link is the URL of the change's folder (`openspec/changes/<change>/`) in the repo that holds it, on its default branch (`gh repo view --json url,defaultBranchRef`, run in that repo), or on the change's branch while it is unmerged.
 - **What changes**: 2-5 bullets: what changes for users or operators, and what a reviewer must know (decisions, trade-offs, non-obvious effects). Never the commit list.
-- **Related PRs** (only for a change that spans repos): the PRs of this PR's phase, in the order of that phase's `**Repos:**` line in the change's `plan.md`, each with its link or "not opened yet"; mark this one. One line names the earlier phases as already shipped or still open. A repo that is only touched conditionally is listed with its condition. One sentence: what must be merged and deployed before this PR, and what waits for it. When the phase has no such line, use provider before consumer and say in the PR that the order was inferred.
+- **Related PRs** (only for a change that spans repos): the PRs of this PR's phase, in the order of that phase's `**Repos:**` line in the change's `plan.md`, each with its link or "not opened yet"; mark this one. One line names the phases of this phase's `**Depends on:**` line as already shipped or still open, with the PRs of the open ones. A repo that is only touched conditionally is listed with its condition. One sentence: what must be merged and deployed before this PR, and what waits for it. When the phase has no such line, use provider before consumer and say in the PR that the order was inferred.
 - **Evidence**: proves the change that "Why" describes, with the same input before (base branch) and after. Pick by kind of change:
   - Behaviour without a screen (API, job, script, agent tool): request and response, or command and output, in code blocks trimmed to the relevant fields.
   - A contract another repo consumes (API schema, event payload, table): the diff of the contract as declared in the Contracts of the phase in the change's `plan.md` (the contract diff when the phase declares none).
@@ -58,6 +58,7 @@ gh pr create --repo <owner>/<name> \
   --attach "<tmp>/evidence/before-desktop.png"
 ```
 
+- When the branch was started from the branch of a phase that is not merged yet, add `--base <that branch>`, so the PR shows only its own phase, and say in "Related PRs" that it is stacked on that PR.
 - Add `--assignee @me` only when `gh` runs with the credentials of the person directing the work; otherwise leave the assignee empty and say so.
 - One `--attach` per image, same absolute path as in the body's Markdown image reference. Check first that `gh pr create --help` lists `--attach`.
 - After creating or editing, read the body back (`gh pr view <number> --repo <owner>/<name> --json body -q .body`) and make sure no local filesystem path remains. When `--attach` is unavailable or an upload fails, remove the image reference from the body and tell the user the file paths instead.
@@ -67,7 +68,7 @@ gh pr create --repo <owner>/<name> \
 
 For a multi-repo change:
 
-1. Record the branch and PR in the change's `plan.md`, as a line under the phase's `**Repos:**` line: `PR: <repo> <branch> <url>`.
+1. Record the branch and PR in the change's `plan.md`, as a line `PR: <repo> <branch> <url>` next to the `Implemented by:` line of the tasks it implements: at the end of the repo's group in a phase with repo headings, else at the end of the phase. Two PRs of one phase then never edit the same lines.
 2. Update "Related PRs" in each sibling PR of the same phase that is already open, so the PRs of that phase show the same list. Edit only PRs of the same phase that are recorded under that phase in the change's `plan.md`; PRs of other phases keep their own list. Always pass the PR number: `gh pr view <number> --repo <owner>/<other> --json body -q .body > <tmp>/other-body.md`, change only its "Related PRs" section, then `gh pr edit <number> --repo <owner>/<other> --body-file <tmp>/other-body.md`.
 
 ## 6. After each push to a branch with an open PR

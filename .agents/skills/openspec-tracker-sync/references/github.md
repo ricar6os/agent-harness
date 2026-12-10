@@ -10,7 +10,9 @@ Tools: the `gh` CLI, authenticated (`gh auth status`). Issues live in the reposi
 | OpenSpec | GitHub | Local reference |
 | --- | --- | --- |
 | Change | One parent issue titled after the plan; its body holds the plan's Goal and a link to the change | `x-github-issue` in `.openspec.yaml` |
-| `### Phase N: <slice>` | One sub-issue of the parent, titled `Phase N: <slice>`: the phase's description, repos and tasks as a checklist, a link to `plan.md` | `[#13]` at the end of the heading |
+| `### Phase N: <slice>` | One sub-issue of the parent, titled `Phase N: <slice>`: the phase's description, repos and contracts, a link to `plan.md`, and its tasks as a checklist when the phase has no repo headings | `[#13]` at the end of the heading |
+| `#### <repo>` of a phase | One sub-issue of the phase's issue, titled `Phase N, <repo>: <slice>`: that repo's tasks as a checklist and the phase's `**Repos:**` line | `[#14]` at the end of the heading |
+| `**Depends on:** Phase K` | A "blocked by" relation from the phase's issue to the issue of Phase K | none |
 | `x-product` (when the change has one) | A label `product:<slug>` on the parent and every sub-issue | none |
 
 ```yaml
@@ -29,18 +31,26 @@ Write bodies to a file from `mktemp -d` and pass them with `--body-file`.
 - Phase: `gh issue create --repo <repo> --parent <parent number> --title "Phase <N>: <slice>" --body-file <file>`.
   When `gh issue create --help` lists no `--parent`, create the issue, then link it:
   `gh api -X POST repos/<repo>/issues/<parent>/sub_issues -F sub_issue_id=$(gh api repos/<repo>/issues/<number> --jq .id)`
-- List the phases: `gh api repos/<repo>/issues/<parent>/sub_issues --jq '.[] | [.number, .state, .title] | @tsv'`
+- Repo of a phase: the same command with `--parent <phase issue number>` and the title `Phase <N>, <repo>: <slice>`.
+- List the phases, or the repos of a phase with its issue as `<parent>`: `gh api repos/<repo>/issues/<parent>/sub_issues --jq '.[] | [.number, .state, .title] | @tsv'`
+- Dependencies of a phase: read them with `gh api repos/<repo>/issues/<number>/dependencies/blocked_by --jq '.[].number'`;
+  change them with `gh issue edit <number> --repo <repo> --add-blocked-by <numbers>` and `--remove-blocked-by <numbers>`.
+  When `gh issue edit --help` lists neither flag, write a line `Blocked by: #<number>, #<number>` in the issue's body instead.
 - Update: `gh issue edit <number> --repo <repo> --title ... --body-file <file>`
 - Label: create `product:<slug>` with `gh label create` only when it is missing.
 
 ## Specifics
 
-- **Started**: when apply starts a phase, read its issue (`gh issue view <number> --repo <repo> --json state,assignees`).
-  If it is open and has no assignee, assign it to whoever runs apply: `gh issue edit <number> --repo <repo> --add-assignee @me`.
-  Otherwise leave it and mention it.
-- **Finished**: the issue is closed. Never close one by hand: merging a PR of the phase closes it,
-  because every PR says `Closes <repo>#13`. In a phase with PRs in several repos, that happens on
-  the first merge; the phase is finished only when all of them are merged.
-- **PR titles** carry no id. The body links the phase in "Why" with `Closes <repo>#13`, the
+- **Not started**: the issue is open and has no assignee. **Started**: it is open and has one;
+  GitHub has no other sign, so an assigned issue is a started one. **Finished**: it is closed.
+  Read it with `gh issue view <number> --repo <repo> --json state,assignees`; "whoever runs
+  apply" is the login of `gh api user --jq .login`.
+- **Taking an issue**: `gh issue edit <number> --repo <repo> --add-assignee @me`. The phase's
+  issue is left unassigned when the run takes a repo's issue.
+- **Never close an issue by hand**: merging the PR that names it closes it, because the PR says
+  `Closes <repo>#14`. Each repo's PR closes that repo's issue, and the PR of the repo that
+  holds the change closes the phase's issue when its run completed the phase (the skill's
+  State section says which issue each PR names).
+- **PR titles** carry no id. The body links the issue in "Why" with `Closes <repo>#14`, the
   closing keyword that links the PR in the issue's Development panel (`Part of` would only
   mention it).

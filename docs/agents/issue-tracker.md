@@ -5,13 +5,16 @@ Read this before you read or write issues. The tracker is set by one line at the
 
 | `x-tracker` | Issues live in | Tools |
 | --- | --- | --- |
-| `linear` | Linear: one project per change, one issue per phase | the `linear-server` MCP server |
-| `github` | GitHub Issues of the workspace repo: one parent issue per change, one sub-issue per phase | the `gh` CLI |
+| `linear` | Linear: one project per change, one issue per phase, one sub-issue per repo of a phase with several | the `linear-server` MCP server |
+| `github` | GitHub Issues of the workspace repo: one parent issue per change, one sub-issue per phase, one more per repo of a phase with several | the `gh` CLI |
 | `none` | nowhere: the checkboxes of each change's `plan.md` are the tracking | none |
 
-OpenSpec files are the source of truth for specs and plans; the tracker mirrors phases. The sync
-procedure and the one progress write the agent makes are in the `openspec-tracker-sync` skill,
-with one reference per tracker. Use only the configured tracker: never fall back to another one,
+OpenSpec files are the source of truth for specs and plans; the tracker mirrors phases, the
+repos of each phase and the dependencies between phases, and it says who has taken each one.
+It is also where to look for work in progress: an issue is taken before any code is written,
+while the checkboxes of `plan.md` reach the default branch only when the work merges. The
+sync procedure and the one progress write the agent makes are in the `openspec-tracker-sync`
+skill, with one reference per tracker. Use only the configured tracker: never fall back to another one,
 and with `none` create no issues anywhere.
 
 ## Every tracker
@@ -20,8 +23,9 @@ and with `none` create no issues anywhere.
 - **Cite the reference** (`ABC-123`, `owner/repo#13`) when referring to an issue, in chat and in
   written artifacts. Never invent one.
 - **Never** close, reassign or change the status of an issue unless the user asks, except the
-  one write apply makes when it starts a phase (In Progress in Linear, assignment in GitHub).
-- **PRs**: one per repo and phase; how a PR names its phase's issue is in
+  one write apply makes when it takes work (In Progress and assigned in Linear, assigned in
+  GitHub). An issue someone else has is never taken over.
+- **PRs**: one per repo and phase; how a PR names its issue is in
   [working-on-a-repo.md](working-on-a-repo.md), "Commits & PRs".
 
 ## Linear

@@ -63,6 +63,8 @@ Then set `schema: spec-plan` in `openspec/config.yaml`, and commit `openspec/` a
 To mirror the phases of a plan to Linear or GitHub, copy `x-tracker`, `rules:` and `operations:`
 from this repository's [`openspec/config.yaml`](openspec/config.yaml) into yours, and set
 `x-tracker` to `linear` or `github`. Without them, the checkboxes of `plan.md` are the tracking.
+A team that builds phases at the same time needs a tracker: it is where apply sees that someone
+else has taken a phase.
 
 ### 4. Use it
 
@@ -171,15 +173,18 @@ make check                # check the workspace conventions
 make test                 # run the tests
 ```
 
-A change goes through OpenSpec's skills, one phase at a time:
+A change goes through OpenSpec's skills, one phase per run:
 
 ```text
 /openspec-explore How are duplicate orders handled today? Compare ways to give orders a durable id.
 /openspec-propose durable-order-identity, from what we just agreed.
-/openspec-apply-change durable-order-identity        # phase 1, then review and open the PRs
-/openspec-apply-change durable-order-identity        # phase 2 ...
+/openspec-apply-change durable-order-identity        # the first free phase, then review and open the PRs
+/openspec-apply-change durable-order-identity phase 3 api  # or the phase, and the repo of it, you take
 /openspec-archive-change durable-order-identity
 ```
+
+Phases say which phases they depend on, so a team builds the independent ones, and the repos of
+one phase, at the same time: see [Several people on one change](docs/reference/specs.md#several-people-on-one-change).
 
 ## Reference
 

@@ -9,7 +9,9 @@ Fetch an issue and its comments before editing it, and cite issues by their id (
 | OpenSpec | Linear | Local reference |
 | --- | --- | --- |
 | Change | One dedicated project; its description holds the plan's Goal and a link to the change | `x-linear-project` in `.openspec.yaml` |
-| `### Phase N: <slice>` | One issue in that project: the phase's description, repos and tasks as a checklist, a link to `plan.md` | `[ABC-123]` at the end of the heading |
+| `### Phase N: <slice>` | One issue in that project: the phase's description, repos and contracts, a link to `plan.md`, and its tasks as a checklist when the phase has no repo headings | `[ABC-123]` at the end of the heading |
+| `#### <repo>` of a phase | One sub-issue of the phase's issue, titled `<repo>: <slice>`: that repo's tasks as a checklist and the phase's `**Repos:**` line | `[ABC-124]` at the end of the heading |
+| `**Depends on:** Phase K` | A "blocked by" relation from the phase's issue to the issue of Phase K | none |
 | `x-product` (when the change has one) | Exactly one project label in the group `Product`, matching the slug | none |
 
 ```yaml
@@ -26,9 +28,10 @@ x-linear-project:
   matching label exist and that the project carries that one label. If it carries a different
   Product label, ask before changing it. Keep labels outside the group.
 - **Creating an issue**: in the project and team, without a status, so the team default applies.
-- **Started**: when apply starts a phase, fetch its issue; if its status type is backlog or
-  unstarted (Backlog, Todo), move it to the team's In Progress status. If it is already started,
-  done or cancelled, leave it and mention it.
-- **Finished**: status type completed (Done).
-- **Commits and PR titles**: the phase's issue id is the first word of the description, in every
-  commit and PR of that phase, in every repo: `feat(login): ABC-123 add magic-link sign-in`.
+- **Not started**: status type backlog or unstarted (Backlog, Todo). **Started**: status type
+  started. **Finished**: status type completed (Done).
+- **Taking an issue**: move it to the team's In Progress status and assign it to the
+  authenticated user, in one write. "Whoever runs apply" is that user.
+- **Commits and PR titles**: the id of the issue the commit names (the skill's State section
+  says which) is the first word of the description, in every commit and in the PR title:
+  `feat(login): ABC-124 add magic-link sign-in`.

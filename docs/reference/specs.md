@@ -26,25 +26,47 @@ two artifacts:
 
 - **Lean delta specs**: one behaviour per requirement, one-line scenarios.
 - **One `plan.md`**: goal, decisions and phases. Each phase is a vertical slice worth having on
-  its own, with its `**Repos:**` in deployment order, its contracts (naming the repo that provides
-  each one that crosses repos), its test strategy and its tasks.
+  its own, with the phases it depends on (`**Depends on:**`), its `**Repos:**` in deployment
+  order, its contracts (naming the repo that provides each one that crosses repos), its test
+  strategy and its tasks, grouped by repo when it has several.
 - **No code in either.** Contracts are named and described in words (an endpoint by method and
   path, an event, an error code), never written as code: apply writes the code and the pull
   request shows it, so it is reviewed once, with its context. `make check` fails on a code block
   in an active change (rule `change-no-code`).
 
-There is no `proposal.md`, `design.md` or `tasks.md`. Apply implements only the first phase with
-unchecked tasks: it works on a branch in each repo of the phase, runs each repo's check, commits
-once per repo and stops. It never pushes or opens a PR; that is `create-pull-request`, after you
-review the phase. Run apply again for the next phase.
+There is no `proposal.md`, `design.md` or `tasks.md`. Apply implements one phase per run: it
+works on a branch in each repo of the phase, runs each repo's check, commits once per repo and
+stops. It never pushes or opens a PR; that is `create-pull-request`, after you review the phase.
+Run apply again for another phase.
 
 ```text
 /openspec-explore How are duplicate orders handled today? Compare ways to give orders a durable id.
 /openspec-propose durable-order-identity, from what we just agreed.
-/openspec-apply-change durable-order-identity        # phase 1, then review and open the PRs
-/openspec-apply-change durable-order-identity        # phase 2 ...
+/openspec-apply-change durable-order-identity        # the first free phase, then review and open the PRs
+/openspec-apply-change durable-order-identity phase 3      # a phase of your choice
+/openspec-apply-change durable-order-identity phase 3 api  # one repo of it
 /openspec-archive-change durable-order-identity
 ```
+
+### Several people on one change
+
+A plan is a graph, not a queue. A phase is free when the phases of its `**Depends on:**` line
+are done, so two phases with no dependency between them are built at the same time. Inside a
+phase with several repos, each repo's tasks sit under their own heading and each repo can be
+taken by a different person, who builds it against the phase's contracts.
+
+| Question | Answer |
+| --- | --- |
+| Which phase does apply pick? | The one you name, else the first free one that nobody has taken. It stops when the phase waits for another or someone else has it. |
+| How does it know a phase is taken? | The tracker: its issue is started by or assigned to someone else. Apply takes the issue (assigned to you, In Progress) before it writes code. With `x-tracker: none`, only a pushed branch of the phase shows it. |
+| How do I know whether something is in progress? | Look at the tracker, when you use one: an issue is taken before any code is written, long before its PR merges. `plan.md` on the default branch shows only merged work. |
+| Where do people see what is free? | In the tracker: one issue per phase, blocked by the issues of the phases it depends on, and one sub-issue per repo of a phase with several. |
+| What does everyone start from? | The change merged into the default branch: open its PR (specs and `plan.md`) before the first apply. |
+| Why does `plan.md` not conflict? | A run edits only its own lines: its checkboxes, and the `Implemented by:` and `PR:` lines under them. The frontmatter is written once, by propose. |
+| Who verifies a phase split by repo? | Each run verifies its own repo. The phase's verification task is checked by a run that has every repo of the phase: run apply for that phase again once the repo PRs are merged. |
+
+`make check` (rule `change-phase-deps`) fails when a phase of an active change has no
+`**Depends on:**` line, or one that names anything but earlier phases.
 
 `openspec/specs/` holds the main specs, updated when a change is archived.
 
@@ -85,18 +107,19 @@ One line at the top of `openspec/config.yaml` picks where phases are tracked:
 x-tracker: linear   # or github, or none
 ```
 
-| `x-tracker` | Change | Phase | PR names its phase |
-| --- | --- | --- | --- |
-| `linear` | its own Linear project (label `Product: <slug>` when it has a product) | an issue, `[ABC-123]` | id in the title: `feat(x): ABC-123 add y` |
-| `github` | a parent issue in this workspace repo | a sub-issue, `[#13]` | `Closes <owner>/<repo>#13` in the body |
-| `none` | nothing | the checkboxes of `plan.md` | nothing |
+| `x-tracker` | Change | Phase | Repo of a phase with several | PR names its issue |
+| --- | --- | --- | --- | --- |
+| `linear` | its own Linear project (label `Product: <slug>` when it has a product) | an issue, `[ABC-123]`, blocked by the phases it depends on | a sub-issue, `[ABC-124]` | id in the title: `feat(x): ABC-124 add y` |
+| `github` | a parent issue in this workspace repo | a sub-issue, `[#13]`, blocked by the phases it depends on | a sub-issue of it, `[#14]` | `Closes <owner>/<repo>#14` in the body |
+| `none` | nothing | the checkboxes of `plan.md` | nothing | nothing |
 
 With a tracker, the [`openspec-tracker-sync` skill](../../.agents/skills/openspec-tracker-sync/SKILL.md)
-runs after `plan.md` is written or edited, and before archive. It writes the issue reference at
-the end of the phase heading (`### Phase 1: Durable order ids [ABC-123]`) and records the
-container in `.openspec.yaml` (`x-linear-project` or `x-github-issue`). When apply starts a
-phase, the agent marks its issue started (In Progress in Linear, assigned to you in GitHub);
-that is the only progress it writes, and you move or close issues from there. The skills read
+runs after `plan.md` is written or edited, and before archive. It writes each issue reference at
+the end of its heading (`### Phase 1: Durable order ids [ABC-123]`, `#### api [ABC-124]`) and
+records the container in `.openspec.yaml` (`x-linear-project` or `x-github-issue`). When apply
+starts work, the agent takes its issue (In Progress and assigned to you in Linear, assigned to
+you in GitHub), unless someone else has it; that is the only progress it writes, and you move
+or close issues from there. The skills read
 `x-tracker` and behave the same for every tracker, so switching is that one line; `make
 check` (rule `tracker`) accepts only the three values. Details per tracker are in
 [`docs/agents/issue-tracker.md`](../agents/issue-tracker.md). Linear access uses the
