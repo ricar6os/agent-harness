@@ -69,7 +69,10 @@ taken by a different person, who builds it against the phase's contracts.
 | Who verifies a phase split by repo? | Each run verifies its own repo. The phase's verification task is checked by a run that has every repo of the phase: run apply for that phase again once the repo PRs are merged. |
 
 `make check` (rule `change-phase-deps`) fails when a phase of an active change has no
-`**Depends on:**` line, or one that names anything but earlier phases.
+`**Depends on:**` line, or one that names anything but earlier phases. Rule `change-plan-shape`
+fails when a phase cannot be split as its `**Repos:**` line says: a repo that is not in
+`repos.json`, a repo without its `#### <repo>` heading, a task above the headings, or a phase
+number used twice.
 
 `openspec/specs/` holds the main specs, updated when a change is archived.
 

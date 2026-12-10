@@ -1086,6 +1086,132 @@ def check_change_phase_deps(root):
 
 
 # ---------------------------------------------------------------------------------------------
+# 12. change-plan-shape
+# ---------------------------------------------------------------------------------------------
+
+REPOS_LINE_RE = re.compile(r"^\*\*Repos:\*\*(.*)$")
+GROUP_HEADING_RE = re.compile(r"^####\s+(.*?)\s*$")
+ISSUE_REFERENCE_RE = re.compile(r"\s*\[[^\]]*\]$")       # `[ABC-124]` or `[#14]`, written by a tracker sync
+REPO_SEPARATOR_RE = re.compile(r"\s*(?:→|->|,)\s*")
+# A task line as the OpenSpec CLI reads it (utils/task-progress.js): any list marker, then one checkbox.
+TASK_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])\s*\[(?:\s*[^\]\s]?\s*\](?![(\[])|\s+\])")
+VERIFICATION_HEADING = "Verification"
+
+
+def plan_phases(text):
+    """The phases of a plan.md, in file order, as dicts:
+
+    number, line   of the `### Phase N` heading
+    repos          (line, value) of its `**Repos:**` line, or None
+    loose          lines of the tasks above its first `####` heading
+    groups         [name, line, task count] of each `####` heading, the issue reference dropped"""
+    phases, phase = [], None
+    for number, line in enumerate(text.splitlines(), 1):
+        if SECTION_HEADING_RE.match(line):
+            found = PHASE_HEADING_RE.match(line)
+            phase = None
+            if found:
+                phase = {"number": int(found.group(1)), "line": number, "repos": None, "loose": [], "groups": []}
+                phases.append(phase)
+            continue
+        if phase is None:
+            continue
+        heading, repos = GROUP_HEADING_RE.match(line), REPOS_LINE_RE.match(line)
+        if heading:
+            phase["groups"].append([ISSUE_REFERENCE_RE.sub("", heading.group(1)).strip("`"), number, 0])
+        elif repos and phase["repos"] is None:
+            phase["repos"] = (number, repos.group(1).strip())
+        elif TASK_LINE_RE.match(line):
+            if phase["groups"]:
+                phase["groups"][-1][2] += 1
+            else:
+                phase["loose"].append(number)
+    return phases
+
+
+@rule("change-plan-shape", "each phase of an active change has its own number, tasks, known repos and each repo's tasks under its heading",
+      "openspec/schemas/spec-plan/schema.yaml")
+def check_change_plan_shape(root):
+    """Apply and the tracker sync split a phase by its `**Repos:**` line and its `#### <repo>` headings.
+
+    Repo names are checked only when repos.json lists repos, and the headings only in a phase that has
+    the line: a plan of a workspace with one repo has neither."""
+    out = []
+    root = Path(root)
+    known = [r["name"] for r in manifest_repos(root) if nonempty_str(r.get("name"))]
+    active, _ = list_change_dirs(root)
+    for change in active:
+        text = read_text(change / "plan.md")
+        if text is None:
+            continue
+        rel = relpath(root, change / "plan.md")
+
+        def bad(line, message):
+            out.append(Violation("change-plan-shape", rel, line, message))
+
+        first_line = {}
+        for phase in plan_phases(text):
+            label = "Phase %d" % phase["number"]
+            if phase["number"] in first_line:
+                bad(phase["line"], "%s is also the phase at line %d. Give each phase its own number: its issue and "
+                                   "its branch are named after it." % (label, first_line[phase["number"]]))
+            first_line.setdefault(phase["number"], phase["line"])
+            groups = phase["groups"]
+            if not phase["loose"] and not any(count for _, _, count in groups):
+                bad(phase["line"], "%s has no task. Add its tasks as `- [ ]` checkboxes, the verification task last: "
+                                   "a phase without tasks counts as done for the phases that depend on it." % label)
+            if phase["repos"] is None:
+                if len(known) > 1:
+                    bad(phase["line"], "%s has no `**Repos:**` line, and repos.json lists several repos. Add the repos "
+                                       "the phase touches, by their `name` there, in deployment order: "
+                                       "`**Repos:** api → web`." % label)
+                continue
+            line, value = phase["repos"]
+            names = REPO_SEPARATOR_RE.split(value.replace("`", "")) if value else []
+            if not names or any(not name or re.search(r"\s", name) for name in names):
+                bad(line, "`**Repos:**` must list repo names in deployment order, `api → web`, or with commas when "
+                          "the order is free, `api, web`; it is %r. A plan of a workspace with one repo has no such line."
+                    % value)
+                continue
+            for name in names:
+                if known and name not in known:
+                    bad(line, '`**Repos:**` names "%s", which is not a repo of repos.json. Known repos: %s. '
+                              "Use the `name` of its entry." % (name, ", ".join(sorted(known))))
+            repo_groups = [g for g in groups if g[0] != VERIFICATION_HEADING]
+            if not repo_groups:
+                if len(names) > 1:
+                    bad(line, "%s touches %s, but its tasks are under no repo heading. Put each repo's tasks under "
+                              "its own `#### <repo>` heading and the verification task under `#### Verification`, "
+                              "so one person can take each repo." % (label, " and ".join(names)))
+                continue
+            seen = set()
+            for name, heading_line, count in repo_groups:
+                if name not in names:
+                    bad(heading_line, "`#### %s` is not a repo of the `**Repos:**` line of %s (%s). Name the heading "
+                                      "after one of them, or add the repo to the line." % (name, label, value))
+                elif name in seen:
+                    bad(heading_line, "`#### %s` appears twice in %s. Keep one heading per repo, with all its tasks."
+                        % (name, label))
+                elif not count:
+                    bad(heading_line, "`#### %s` has no task in %s. Add the tasks of that repo, or remove it from "
+                                      "the `**Repos:**` line." % (name, label))
+                seen.add(name)
+            for name in names:
+                if name not in seen:
+                    bad(line, "%s lists %s but has no `#### %s` heading. Put that repo's tasks under their own heading."
+                        % (label, name, name))
+            if phase["loose"]:
+                count = len(phase["loose"])
+                bad(phase["loose"][0], "%d task%s of %s outside a repo heading. Move each one under the `#### <repo>` "
+                                       "it belongs to; a task that needs two repos is two tasks."
+                    % (count, "" if count == 1 else "s", label))
+            if not any(count for name, _, count in groups if name == VERIFICATION_HEADING):
+                bad(phase["line"], "%s has repo headings but no `#### Verification` heading with its verification "
+                                   "task. Add it after the repos, as in the template." % label)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
 # runner
 # ---------------------------------------------------------------------------------------------
 

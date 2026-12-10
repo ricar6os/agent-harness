@@ -973,6 +973,105 @@ class ChangePhaseDepsTests(Base):
         self.assertClean(self.rule("change-phase-deps"))
 
 
+TWO_REPOS = ("### Phase 1: A [ABC-1]\n\n**Depends on:** none\n\n**Repos:** api → web\n\n"
+             "#### api [ABC-2]\n\n- [x] endpoint\n\n#### web [#14]\n\n- [ ] screen\n\n"
+             "#### Verification\n\n- [ ] verify\n\n")
+
+
+class ChangePlanShapeTests(Base):
+    """The fixture's repos.json lists two repos, api and web."""
+
+    def plan(self, body):
+        write(self.ws, "openspec/changes/add-x/plan.md", "# Plan\n\n## Phases\n\n" + body)
+        return self.rule("change-plan-shape")
+
+    def repos(self, *names):
+        write(self.ws, "repos.json", json.dumps({"org": "acme", "repos": [{"name": n, "url": "u"} for n in names]}))
+
+    def test_green(self):
+        self.assertClean(self.plan(TWO_REPOS
+                                   + "### Phase 2: B\n\n**Repos:** `web`, `api`\n\n#### web\n\n1. [ ] a\n\n#### api\n\n"
+                                     "* [ ] b\n\n#### Verification\n\n- [ ] verify\n\n"
+                                   + "### Phase 3: One repo\n\n**Repos:** api\n\n- [ ] a\n- [ ] verify\n"))
+
+    def test_a_workspace_with_one_repo_needs_no_repos_line(self):
+        for names in ((), ("api",)):
+            with self.subTest(names=names):
+                self.repos(*names)
+                self.assertClean(self.plan("### Phase 1: A\n\n- [ ] a\n- [ ] verify\n"))
+
+    def test_phase_number_used_twice(self):
+        vs = self.plan(TWO_REPOS + TWO_REPOS)
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 is also the phase at line 5")
+
+    def test_phase_without_tasks(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** api\n\nNot a task: [ ] and - [link](x)\n")
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 has no task")
+
+    def test_phase_without_the_line_when_there_are_several_repos(self):
+        vs = self.plan("### Phase 1: A\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 has no `**Repos:**` line")
+
+    def test_the_line_lists_names_only(self):
+        for value in ("", "api and web", "api → web (only the banner)", "api,, web"):
+            with self.subTest(value=value):
+                vs = self.plan("### Phase 1: A\n\n**Repos:** %s\n\n- [ ] a\n" % value)
+                self.assertViolation(vs, "change-plan-shape", "must list repo names")
+
+    def test_repo_that_is_not_in_the_manifest(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** mobile\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", '`**Repos:**` names "mobile"')
+        self.assertIn("Known repos: api, web", vs[0].message)
+
+    def test_names_are_not_checked_when_the_manifest_lists_no_repo(self):
+        self.repos()
+        self.assertClean(self.plan(TWO_REPOS))
+
+    def test_several_repos_and_no_heading(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** api → web\n\n- [ ] a\n- [ ] b\n")
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 touches api and web, but its tasks are under no repo heading")
+
+    def test_repo_of_the_line_without_a_heading(self):
+        vs = self.plan(TWO_REPOS.replace("#### web [#14]\n\n- [ ] screen\n\n", ""))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 lists web but has no `#### web` heading")
+
+    def test_heading_that_is_not_a_repo_of_the_line(self):
+        vs = self.plan(TWO_REPOS.replace("#### Verification", "#### Notes\n\n- [ ] n\n\n#### Verification"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### Notes` is not a repo of the `**Repos:**` line of Phase 1")
+
+    def test_heading_used_twice(self):
+        vs = self.plan(TWO_REPOS.replace("#### Verification", "#### api\n\n- [ ] more\n\n#### Verification"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### api` appears twice in Phase 1")
+
+    def test_heading_without_tasks(self):
+        vs = self.plan(TWO_REPOS.replace("- [ ] screen\n", "Nothing yet.\n"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### web` has no task in Phase 1")
+
+    def test_tasks_outside_a_heading(self):
+        vs = self.plan(TWO_REPOS.replace("#### api", "- [ ] both repos\n- [ ] another\n\n#### api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "2 tasks of Phase 1 outside a repo heading")
+        self.assertEqual(11, vs[0].line)   # the first of the two tasks
+
+    def test_repo_headings_without_verification(self):
+        for cut in ("#### Verification\n\n- [ ] verify\n\n", "- [ ] verify\n"):
+            with self.subTest(cut=cut):
+                vs = self.plan(TWO_REPOS.replace(cut, ""))
+                self.assertEqual(1, len(vs))
+                self.assertViolation(vs, "change-plan-shape", "no `#### Verification` heading with its verification task")
+
+    def test_archived_changes_and_changes_without_a_plan_are_not_checked(self):
+        write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "### Phase 1: A\n\n### Phase 1: B\n")
+        write(self.ws, "openspec/changes/add-y/.openspec.yaml", "schema: spec-plan\n")
+        self.assertClean(self.rule("change-plan-shape"))
+
+
 class ConventionTextTests(unittest.TestCase):
     """Every rule's `convention` names a file of this repository and, when it names a section, a heading."""
 
@@ -1022,7 +1121,7 @@ class CliTests(Base):
         code, out, _ = self.run_main("--list")
         self.assertEqual(0, code)
         self.assertEqual([r.id for r in check.RULES], [l.split()[0] for l in out.splitlines()])
-        self.assertEqual(11, len(check.RULES))
+        self.assertEqual(12, len(check.RULES))
 
     def test_skip_is_reported_and_counted(self):
         with mock.patch.object(check.shutil, "which", return_value=None):
