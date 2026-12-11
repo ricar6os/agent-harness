@@ -83,6 +83,16 @@ def manifest_repos(root):
     return [r for r in repos if isinstance(r, dict)] if isinstance(repos, list) else []
 
 
+WORKSPACE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def workspace_name(root):
+    """The name plans use for this workspace repo: the top-level `name` of repos.json, or None."""
+    data, _ = load_json(Path(root) / "repos.json")
+    value = data.get("name") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and WORKSPACE_NAME_RE.match(value) else None
+
+
 def known_products(root):
     found = set()
     for repo in manifest_repos(root):
@@ -136,11 +146,14 @@ def check_manifest(root):
         bad("file not found. Create it from the example in docs/reference/workspace.md, section \"Manifest (repos.json)\".")
         return out
     if not isinstance(data, dict):
-        bad("top level must be an object with the keys org, root and repos.")
+        bad("top level must be an object with the keys org, name, root and repos.")
         return out
     for key in sorted(data):
-        if key not in ("org", "root", "repos"):
-            bad('unknown top-level key "%s". Allowed keys: org, root, repos.' % key)
+        if key not in ("org", "name", "root", "repos"):
+            bad('unknown top-level key "%s". Allowed keys: org, name, root, repos.' % key)
+    if "name" in data and not (isinstance(data["name"], str) and WORKSPACE_NAME_RE.match(data["name"])):
+        bad('"name" must be the name plans use for this workspace repo, made of letters, digits, ".", "_" and "-" '
+            '(for example "meta"). Remove it when no plan names the workspace.')
     if not nonempty_str(data.get("org")):
         bad('"org" must be a non-empty string (your GitHub organization).')
     if "root" in data:
@@ -209,6 +222,9 @@ def check_manifest(root):
     for name, idx in sorted(names.items()):
         if len(idx) > 1:
             bad('name "%s" is used by repos[%s]. Names must be unique.' % (name, ", ".join(map(str, idx))))
+        if name == data.get("name"):
+            bad('name "%s" is both this workspace (the top-level "name") and repos[%d]. A plan could not tell them '
+                "apart: rename one." % (name, idx[0]))
     for path, idx in sorted(paths.items()):
         if len(idx) > 1 and len(set(repos[i]["name"] for i in idx)) > 1:
             bad('path "%s" is used by repos[%s]. Give one of them a distinct "path".'
@@ -1184,10 +1200,12 @@ def check_change_plan_shape(root):
     """Apply and the tracker sync split a phase by its `####` headings: one group of tasks per person.
 
     In a phase whose `**Repos:**` line lists several repos a group is one of them; in any other phase it is
-    a part of the one repo, named by a slug. Repo names are checked only when repos.json lists repos."""
+    a part of the one repo, named by a slug. A phase names a repo of repos.json, or this workspace repo by
+    the top-level `name` there. Names are checked only when repos.json gives any."""
     out = []
     root = Path(root)
     known = [r["name"] for r in manifest_repos(root) if nonempty_str(r.get("name"))]
+    workspace = workspace_name(root)
     active, _ = list_change_dirs(root)
     for change in active:
         text = read_text(change / "plan.md")
@@ -1219,9 +1237,15 @@ def check_change_plan_shape(root):
                                        "with one repo has no such line." % phase["repos"][1])
                 continue
             for name in names:
-                if known and name not in known:
+                if (known or workspace) and name not in known and name != workspace:
+                    if workspace:
+                        hint = "This workspace repo is `%s`." % workspace
+                    else:
+                        hint = ('When the phase changes files of this workspace repo itself, give it a name first: '
+                                '`"name": "%s"` at the top of repos.json.' % name)
                     bad(phase["repos"][0], '`**Repos:**` names "%s", which is not a repo of repos.json. Known repos: %s. '
-                                           "Use the `name` of its entry." % (name, ", ".join(sorted(known))))
+                                           "Use the `name` of its entry. %s"
+                        % (name, ", ".join(sorted(known)) or "none", hint))
             groups, by_repo = work_groups(phase), len(names) > 1
             if not groups:
                 if by_repo:

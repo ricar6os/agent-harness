@@ -147,7 +147,29 @@ make check && make test
 
 Conflicts can only come from instance-owned files (below) or from harness files the meta
 changed on purpose, such as the `x-tracker` line: keep the meta's side for those. Open the
-result as a PR in the meta.
+result as a PR in the meta, and merge it with a merge commit.
+
+A meta that merges pull requests by squash loses that merge commit. Git then still takes the
+harness commit of the update before as the common ancestor, and the next `git merge` conflicts
+in every file the harness changed again. Such a meta applies the harness changes as a patch,
+from the harness commit it took last:
+
+```bash
+git fetch harness
+git checkout -b chore/harness-update origin/main
+git log --grep 'update the harness to' -1 --format=%s     # the harness commit it took last
+git diff --binary <that commit> harness/main | git apply --3way --index
+git commit -m "chore: update the harness to $(git rev-parse --short harness/main)"
+make check && make test
+```
+
+Give the PR the same title, so the squashed commit names the harness commit for the next update.
+
+After an update, `make check` can fail on the active changes of the meta, because their
+`plan.md` was written under the older schema. Fix each plan as the messages say (a
+`**Depends on:**` line, group headings, `**Touches:**` lines) in the same PR. When a phase
+changes files of the meta itself, set the top-level `name` in `repos.json` and use it in the
+phase's `**Repos:**` line.
 
 ## Harness files and your files
 

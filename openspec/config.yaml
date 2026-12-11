@@ -6,8 +6,10 @@ x-tracker: linear
 # What the schema leaves to the workspace: how a repo named in a plan is found, and what a
 # change records. The CLI hands this text to every operation.
 context: |
-  Repos: a plan names repos by their repos.json `name`. Resolve each one's checkout, branch and
-  verification command as docs/agents/working-on-a-repo.md says (`make repo-check REPO=<name>`).
+  Repos: a plan names repos by their repos.json `name`, and this workspace repo itself by the
+  top-level `name` of repos.json. Resolve each one's checkout, branch and verification command
+  as docs/agents/working-on-a-repo.md says (`make repo-check REPO=<name>`; `make check` and
+  `make test` for the workspace repo).
   Products are optional. When repos.json declares `products`, every change records exactly one
   as `x-product: <slug>` in .openspec.yaml: the user's selection, else the recorded one; if
   neither, list the products from repos.json and ask. Never infer it from code or a tracker

@@ -43,6 +43,10 @@ fi
 name="$1"
 
 entry="$(jq -c --arg n "$name" '[.repos[] | select(.name == $n)][0] // empty' "$MANIFEST")"
+if [[ -z "$entry" && "$name" == "$(jq -r '.name // ""' "$MANIFEST")" ]]; then
+  echo "repo-check: '$name' is this workspace repo, which has no clone. Verify it from the root: make check && make test" >&2
+  exit 2
+fi
 if [[ -z "$entry" ]]; then
   echo "repo-check: '$name' is not in repos.json. Known repos: $(jq -r '[.repos[].name] | join(", ") | if . == "" then "(none)" else . end' "$MANIFEST")" >&2
   exit 2

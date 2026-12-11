@@ -3,7 +3,8 @@
 Read this before you edit, commit or open a PR in `repos/<name>` or in this workspace repo. Each
 `repos/<name>` is its own git repository; the meta root never versions product code. For this
 workspace repo itself, branch and open the PR from the root (steps 3 and 5 without `-C repos/<name>`),
-and verify with `make check` and `make test` instead of `make repo-check`.
+and verify with `make check` and `make test` instead of `make repo-check`. A plan names this
+workspace repo by the top-level `name` of `repos.json`.
 
 ## Steps
 
@@ -15,9 +16,11 @@ and verify with `make check` and `make test` instead of `make repo-check`.
    meta repo. Prefer the repo's own skills over root-level ones when both exist. The hook denies
    an edit in the repo until you have read its `AGENTS.md` (and its `CLAUDE.md`, when it has its own
    content): read the file the block names, then repeat the edit.
-3. Branch inside the repo; never commit to its default branch. In a meta worktree, repos start
-   detached at `origin/<branch>`:
-   `git -C repos/<name> checkout -b <type>/<short-slug>` (for example `feat/…`, `fix/…`, `chore/…`).
+3. Branch inside the repo, from its default branch as fetched; never commit to the default
+   branch. In a meta worktree, repos start detached at `origin/<branch>`:
+   `git -C repos/<name> checkout -b <type>/<short-slug> origin/<branch>` (for example `feat/…`,
+   `fix/…`, `chore/…`). Start there also when the checkout sits on another branch, such as the
+   one an earlier run left. Fetch first, because step 1 does not move a repo on a working branch.
    For a phase of an OpenSpec change the slug is `<change>-phase-<N>`, the same in every repo of
    the phase. A run that implements only some groups of a phase adds them
    (`<change>-phase-<N>-api`) wherever another run of that phase has its own branch: in this
@@ -34,8 +37,9 @@ and verify with `make check` and `make test` instead of `make repo-check`.
    `git -C repos/<name> push -u origin HEAD`, then use the `create-pull-request` skill (title,
    body, `gh pr create`). Pushing to a branch that already has an open PR: use the skill again.
 6. A phase of an OpenSpec change: apply implements one phase of `plan.md` per run, or the groups
-   of it that the user named, with one commit per repo, and stops. Then open one PR per repo of
-   the run, in the order of the phase's `**Repos:**` line; the `create-pull-request` skill records
+   of it that the user named, with one commit per repo, and stops there. It does steps 1 to 4
+   and never step 5. The user reviews the run. When they ask for the pull requests, push and
+   open one PR per repo of the run, in the order of the phase's `**Repos:**` line; the `create-pull-request` skill records
    each PR under the tasks it implements and links the sibling PRs. This workspace repo is one more
    repo of every run, and the last: its branch carries the change's files (`plan.md` with the
    checked tasks and the PR links), and its PR is opened after the others.
@@ -72,7 +76,9 @@ that work:
   same time. Its PRs merge and deploy after the provider's.
 - **Work without its provider** (a group whose contract another group provides, or a phase
   that depends on another by `(contract)`) is built against the Contracts and proved with the
-  contract tests. The phase's verification task stays unchecked until one run has every group
+  contract tests. The provider's own test proves that it serves every name the Contracts
+  give, because the other side was built from those words and not from the provider's code.
+  The phase's verification task stays unchecked until one run has every group
   of the phase and the code of the phases it depends on: after those PRs merge, run apply for
   that phase once more.
 - **Work built at the same time touches different paths.** Each phase, or each group of it,

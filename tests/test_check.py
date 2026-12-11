@@ -126,6 +126,17 @@ class ManifestTests(Base):
     def test_unknown_top_level_key(self):
         self.assertViolation(self.edit(lambda d: d.update(extra=1)), "manifest", 'unknown top-level key "extra"')
 
+    def test_workspace_name(self):
+        self.assertClean(self.edit(lambda d: d.update(name="acme-meta")))
+        for value in ("", "two words", 3, "-x"):
+            with self.subTest(value=value):
+                self.assertViolation(self.edit(lambda d: d.update(name=value)), "manifest",
+                                     '"name" must be the name plans use for this workspace repo')
+
+    def test_workspace_named_like_a_repo(self):
+        self.assertViolation(self.edit(lambda d: d.update(name="api")), "manifest",
+                             'name "api" is both this workspace (the top-level "name") and repos[0]')
+
     def test_org_empty(self):
         self.assertViolation(self.edit(lambda d: d.update(org="")), "manifest", '"org" must be a non-empty string')
 
@@ -1033,6 +1044,28 @@ class ChangePlanShapeTests(Base):
         vs = self.plan("### Phase 1: A\n\n**Repos:** mobile\n\n- [ ] a\n")
         self.assertViolation(vs, "change-plan-shape", '`**Repos:**` names "mobile"')
         self.assertIn("Known repos: api, web", vs[0].message)
+        self.assertIn('`"name": "mobile"` at the top of repos.json', vs[0].message)
+
+    def workspace(self, name, *repos):
+        write(self.ws, "repos.json", json.dumps({"org": "acme", "name": name,
+                                                 "repos": [{"name": n, "url": "u"} for n in repos]}))
+
+    def test_a_phase_names_the_workspace_repo(self):
+        self.workspace("meta", "api", "web")
+        self.assertClean(self.plan("### Phase 1: Docs\n\n**Repos:** meta\n\n- [ ] a\n- [ ] verify\n\n"
+                                   "### Phase 2: B\n\n**Repos:** meta → api\n\n#### meta\n\n- [ ] a\n\n"
+                                   "#### api\n\n- [ ] b\n\n#### Verification\n\n- [ ] verify\n"))
+
+    def test_another_name_than_the_workspace(self):
+        self.workspace("meta", "api", "web")
+        vs = self.plan("### Phase 1: A\n\n**Repos:** workspace\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "This workspace repo is `meta`.")
+
+    def test_the_workspace_name_is_checked_without_repos(self):
+        self.workspace("meta")
+        self.assertClean(self.plan("### Phase 1: A\n\n**Repos:** meta\n\n- [ ] a\n- [ ] verify\n"))
+        vs = self.plan("### Phase 1: A\n\n**Repos:** mobile\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "Known repos: none")
 
     def test_names_are_not_checked_when_the_manifest_lists_no_repo(self):
         self.repos()

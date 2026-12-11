@@ -27,7 +27,8 @@ two artifacts:
 - **Lean delta specs**: one behaviour per requirement, one-line scenarios.
 - **One `plan.md`**: goal, decisions and phases. Each phase is a vertical slice worth having on
   its own, with the phases it depends on (`**Depends on:**`), its `**Repos:**` in deployment
-  order, the paths it touches (`**Touches:**`), its contracts (naming who provides each one
+  order (the workspace repo too, by the top-level `name` of `repos.json`, when the phase changes
+  its files), the paths it touches (`**Touches:**`), its contracts (naming who provides each one
   that crosses repos or groups), its test strategy and its tasks. The tasks are split into
   groups, one per repo when the phase has several, or one per part of its one repo when
   different people can build the parts at the same time.
@@ -59,7 +60,8 @@ A plan is a graph, not a queue. Three things let people build at the same time:
   `**Depends on:**` line are merged. A dependency marked `(contract)`, as in `Phase 1
   (contract)`, does not make it wait: the phase needs only a contract that Phase 1 lists, so
   both are built at once and the later one is proved with contract tests until the provider
-  merges.
+  merges. The provider has its own contract test: it proves that what it serves carries the
+  names the plan gives, since the other side was built from the plan and not from its code.
 - **Groups of one phase.** Each group has its tasks under its own heading and can be taken by
   a different person, who builds it against the phase's contracts. A group is a repo of the
   phase (`#### api`), or a part of its one repo (`#### backend`, `#### ui`).
