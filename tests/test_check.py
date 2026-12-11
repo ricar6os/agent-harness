@@ -1179,7 +1179,8 @@ class ChangePlanTouchesTests(Base):
         self.assertViolation(vs, "change-plan-touches", "Phase 1 has group headings, so each group lists its own paths")
 
     def test_the_line_lists_paths_in_backticks(self):
-        for value in ("", "src/orders/", "`src/**/*.ts`", "`/etc/hosts`", "`../other`", "`src/` and `db/`", "None"):
+        for value in ("", "src/orders/", "`src/**/*.ts`", "`/etc/hosts`", "`../other`", "`src/` and `db/`", "None",
+                      "`src/routes.ts` (common)", "(shared) `src/routes.ts`", "`src/routes.ts` (shared) (shared)"):
             with self.subTest(value=value):
                 vs = self.plan(phase(1, touches=value, repos="api"))
                 self.assertEqual(1, len(vs))
@@ -1192,6 +1193,43 @@ class ChangePlanTouchesTests(Base):
         self.assertViolation(vs, "change-plan-touches", "Phase 1 and Phase 2 are built at the same time and both touch "
                                                         "`src/orders/cancel`, `src/routes.ts`")
         self.assertIn("make Phase 2 depend on Phase 1 without `(contract)`", vs[0].message)
+        self.assertIn("mark it `(shared)` in both lines instead", vs[0].message)
+
+    def test_work_built_at_the_same_time_shares_a_path_that_both_mark(self):
+        self.assertClean(self.plan(
+            phase(1, touches="`src/orders/`, `src/routes.ts` (shared), `db/migrations/` (shared)", repos="api"),
+            phase(2, touches="`src/billing/`, `src/routes.ts`(shared), `db/migrations/` (shared)", repos="api"),
+            phase(3, repos="api", body=group("backend", "`src/stats/`, `src/routes.ts` (shared)")
+                  + group("web", "`src/ui/`, `src/routes.ts` (shared)") + "#### Verification\n\n- [ ] verify\n")))
+
+    def test_a_shared_directory_holds_the_shared_file_of_the_other(self):
+        self.assertClean(self.plan(phase(1, touches="`src/messages/` (shared)", repos="api"),
+                                   phase(2, touches="`src/messages/es.json` (shared)", repos="api")))
+
+    def test_a_path_that_only_one_of_them_marks_shared(self):
+        vs = self.plan(phase(1, touches="`src/orders/`, `src/routes.ts`", repos="api"),
+                       phase(2, touches="`src/billing/`, `src/routes.ts` (shared)", repos="api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "Phase 1 and Phase 2 are built at the same time and both touch "
+                                                        "`src/routes.ts`, which only one of them marks `(shared)`")
+        self.assertIn("otherwise move that edit to a phase both depend on, or make Phase 2 depend on Phase 1", vs[0].message)
+
+    def test_a_directory_of_the_other_holds_a_shared_path(self):
+        vs = self.plan(phase(1, touches="`src/`", repos="api"), phase(2, touches="`src/routes.ts` (shared)", repos="api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "`src/routes.ts`, which only one of them marks `(shared)`")
+
+    def test_a_line_shares_a_path_inside_a_directory_it_lists(self):
+        self.assertClean(self.plan(phase(1, touches="`src/`, `src/routes.ts` (shared)", repos="api"),
+                                   phase(2, touches="`docs/`, `src/routes.ts` (shared)", repos="api")))
+
+    def test_shared_paths_do_not_hide_the_other_overlaps(self):
+        vs = self.plan(phase(1, repos="api", body=group("backend", "`src/api/`, `src/routes.ts` (shared), `src/menu.ts`")
+                             + group("web", "`src/api/client/`, `src/routes.ts` (shared), `src/menu.ts` (shared)")))
+        self.assertEqual(2, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "both touch `src/api/client`: two runs that edit one file")
+        self.assertViolation(vs, "change-plan-touches", "both touch `src/menu.ts`, which only one of them marks `(shared)`")
+        self.assertIn("otherwise give each path to one group", vs[1].message)
 
     def test_a_directory_does_not_overlap_a_name_that_starts_like_it(self):
         self.assertClean(self.plan(phase(1, touches="`src/order`", repos="api"), phase(2, touches="`src/orders/`", repos="api")))
