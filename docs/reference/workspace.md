@@ -129,6 +129,7 @@ Requirements: `git`, `jq`, `python3` (3.9 or newer, standard library only; 3.11 
 ```json
 {
   "org": "your-org",
+  "name": "your-meta",
   "root": "repos",
   "repos": [
     {
@@ -143,6 +144,9 @@ Requirements: `git`, `jq`, `python3` (3.9 or newer, standard library only; 3.11 
   ]
 }
 ```
+
+`name` at the top is optional: the name a plan uses for this workspace repo itself, in the
+`**Repos:**` line of a phase that changes its files, such as its docs. It differs from the `name` of every repo.
 
 `check` is optional: the one command a contributor runs inside the repo to verify a change (lint,
 types, tests). `make repo-check REPO=<name>` runs it there, `make list` shows it, and `make status`

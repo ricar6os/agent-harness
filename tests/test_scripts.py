@@ -130,6 +130,15 @@ class RepoCheckTests(Workspace):
         self.assertEqual(2, r.returncode)
         self.assertIn("'nope' is not in repos.json", r.stderr)
 
+    def test_the_workspace_repo_has_no_clone(self):
+        manifest = json.loads((self.ws / "repos.json").read_text())
+        manifest["name"] = "acme-meta"
+        (self.ws / "repos.json").write_text(json.dumps(manifest))
+        r = self.sh("repo-check.sh", "acme-meta")
+        self.assertEqual(2, r.returncode)
+        self.assertIn("'acme-meta' is this workspace repo", r.stderr)
+        self.assertIn("make check && make test", r.stderr)
+
     def test_not_cloned(self):
         shutil.rmtree(str(self.ws / "repos" / "alpha"))
         r = self.sh("repo-check.sh", "alpha")

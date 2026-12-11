@@ -83,6 +83,16 @@ def manifest_repos(root):
     return [r for r in repos if isinstance(r, dict)] if isinstance(repos, list) else []
 
 
+WORKSPACE_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def workspace_name(root):
+    """The name plans use for this workspace repo: the top-level `name` of repos.json, or None."""
+    data, _ = load_json(Path(root) / "repos.json")
+    value = data.get("name") if isinstance(data, dict) else None
+    return value if isinstance(value, str) and WORKSPACE_NAME_RE.match(value) else None
+
+
 def known_products(root):
     found = set()
     for repo in manifest_repos(root):
@@ -136,11 +146,14 @@ def check_manifest(root):
         bad("file not found. Create it from the example in docs/reference/workspace.md, section \"Manifest (repos.json)\".")
         return out
     if not isinstance(data, dict):
-        bad("top level must be an object with the keys org, root and repos.")
+        bad("top level must be an object with the keys org, name, root and repos.")
         return out
     for key in sorted(data):
-        if key not in ("org", "root", "repos"):
-            bad('unknown top-level key "%s". Allowed keys: org, root, repos.' % key)
+        if key not in ("org", "name", "root", "repos"):
+            bad('unknown top-level key "%s". Allowed keys: org, name, root, repos.' % key)
+    if "name" in data and not (isinstance(data["name"], str) and WORKSPACE_NAME_RE.match(data["name"])):
+        bad('"name" must be the name plans use for this workspace repo, made of letters, digits, ".", "_" and "-" '
+            '(for example "meta"). Remove it when no plan names the workspace.')
     if not nonempty_str(data.get("org")):
         bad('"org" must be a non-empty string (your GitHub organization).')
     if "root" in data:
@@ -209,6 +222,9 @@ def check_manifest(root):
     for name, idx in sorted(names.items()):
         if len(idx) > 1:
             bad('name "%s" is used by repos[%s]. Names must be unique.' % (name, ", ".join(map(str, idx))))
+        if name == data.get("name"):
+            bad('name "%s" is both this workspace (the top-level "name") and repos[%d]. A plan could not tell them '
+                "apart: rename one." % (name, idx[0]))
     for path, idx in sorted(paths.items()):
         if len(idx) > 1 and len(set(repos[i]["name"] for i in idx)) > 1:
             bad('path "%s" is used by repos[%s]. Give one of them a distinct "path".'
@@ -1034,10 +1050,21 @@ def check_change_no_code(root):
 PHASE_HEADING_RE = re.compile(r"^###\s+Phase\s+(\d+)\b")
 SECTION_HEADING_RE = re.compile(r"^#{1,3}\s")
 DEPENDS_RE = re.compile(r"^\*\*Depends on:\*\*(.*)$")
-DEPENDS_VALUE_RE = re.compile(r"Phase \d+(?:, Phase \d+)*")
+DEPENDENCY_RE = re.compile(r"Phase (\d+)( \(contract\))?")
+DEPENDS_VALUE_RE = re.compile(r"{0}(?:, {0})*".format(r"Phase \d+(?: \(contract\))?"))
+CONTRACTS_RE = re.compile(r"^\*\*Contracts:?\*\*")
 
 
-@rule("change-phase-deps", "every phase of an active change says which earlier phases it depends on",
+def parse_depends(value):
+    """[(phase number, by contract)] of a `**Depends on:**` value, `none` being []; None when it is not valid."""
+    if value == "none":
+        return []
+    if not DEPENDS_VALUE_RE.fullmatch(value):
+        return None
+    return [(int(number), bool(contract)) for number, contract in DEPENDENCY_RE.findall(value)]
+
+
+@rule("change-phase-deps", "every phase of an active change says which earlier phases it depends on, and which only by a contract",
       "openspec/schemas/spec-plan/schema.yaml")
 def check_change_phase_deps(root):
     """Apply reads the line to tell which phases can be built at the same time."""
@@ -1049,7 +1076,8 @@ def check_change_phase_deps(root):
         if text is None:
             continue
         rel = relpath(root, change / "plan.md")
-        earlier, phase = set(), None          # phase: [number, heading line, has the line]
+        earlier, with_contracts = set(), set()
+        phase = None                          # [number, heading line, has the line, lists contracts]
 
         def close(current):
             if current and not current[2]:
@@ -1058,30 +1086,318 @@ def check_change_phase_deps(root):
                                      "earlier phases it needs: `**Depends on:** Phase 1, Phase 2`." % current[0]))
             if current:
                 earlier.add(current[0])
+                if current[3]:
+                    with_contracts.add(current[0])
 
         for number, line in enumerate(text.splitlines(), 1):
             if SECTION_HEADING_RE.match(line):
                 close(phase)
                 found = PHASE_HEADING_RE.match(line)
-                phase = [int(found.group(1)), number, False] if found else None
+                phase = [int(found.group(1)), number, False, False] if found else None
                 continue
+            if phase and CONTRACTS_RE.match(line):
+                phase[3] = True
             found = DEPENDS_RE.match(line) if phase else None
             if not found:
                 continue
             phase[2] = True
             value = found.group(1).strip()
-            if value == "none":
-                continue
-            if not DEPENDS_VALUE_RE.fullmatch(value):
+            depends = parse_depends(value)
+            if depends is None:
                 out.append(Violation("change-phase-deps", rel, number,
                                      "`**Depends on:**` must be `none` or a list of earlier phases, "
-                                     "`Phase 1, Phase 2`; it is %r." % value))
+                                     "`Phase 1, Phase 2 (contract)`; it is %r." % value))
                 continue
-            for dep in sorted(set(int(n) for n in re.findall(r"\d+", value)) - earlier):
+            for dep in sorted(set(n for n, _ in depends) - earlier):
                 out.append(Violation("change-phase-deps", rel, number,
                                      "Phase %d depends on Phase %d, which is not an earlier phase of this plan. "
                                      "A phase depends only on phases above it." % (phase[0], dep)))
+            for dep in sorted(set(n for n, contract in depends if contract and n in earlier) - with_contracts):
+                out.append(Violation("change-phase-deps", rel, number,
+                                     "Phase %d depends on Phase %d by `(contract)`, but Phase %d lists no `**Contracts**`. "
+                                     "Name there the contract this phase builds against, or drop `(contract)`."
+                                     % (phase[0], dep, dep)))
         close(phase)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# 12. change-plan-shape
+# ---------------------------------------------------------------------------------------------
+
+REPOS_LINE_RE = re.compile(r"^\*\*Repos:\*\*(.*)$")
+TOUCHES_LINE_RE = re.compile(r"^\*\*Touches:\*\*(.*)$")
+GROUP_HEADING_RE = re.compile(r"^####\s+(.*?)\s*$")
+ISSUE_REFERENCE_RE = re.compile(r"\s*\[[^\]]*\]$")       # `[ABC-124]` or `[#14]`, written by a tracker sync
+REPO_SEPARATOR_RE = re.compile(r"\s*(?:→|->|,)\s*")
+# A task line as the OpenSpec CLI reads it (utils/task-progress.js): any list marker, then one checkbox.
+TASK_LINE_RE = re.compile(r"^\s*(?:[-*+]|\d{1,9}[.)])\s*\[(?:\s*[^\]\s]?\s*\](?![(\[])|\s+\])")
+VERIFICATION_HEADING = "Verification"
+
+
+def plan_phases(text):
+    """The phases of a plan.md, in file order, as dicts:
+
+    number, line     of the `### Phase N` heading
+    repos, depends   (line, value) of its `**Repos:**` and `**Depends on:**` lines, or None
+    touches          (line, value) of the `**Touches:**` line above its first `####` heading, or None
+    loose            lines of the tasks above its first `####` heading
+    groups           one dict per `####` heading: name (the issue reference dropped), line, tasks (how many)
+                     and touches, the (line, value) of the `**Touches:**` line under it, or None"""
+    phases, phase, group = [], None, None
+    for number, line in enumerate(text.splitlines(), 1):
+        if SECTION_HEADING_RE.match(line):
+            found = PHASE_HEADING_RE.match(line)
+            phase = group = None
+            if found:
+                phase = {"number": int(found.group(1)), "line": number, "repos": None, "depends": None,
+                         "touches": None, "loose": [], "groups": []}
+                phases.append(phase)
+            continue
+        if phase is None:
+            continue
+        heading = GROUP_HEADING_RE.match(line)
+        if heading:
+            group = {"name": ISSUE_REFERENCE_RE.sub("", heading.group(1)).strip("`"), "line": number,
+                     "tasks": 0, "touches": None}
+            phase["groups"].append(group)
+            continue
+        for key, pattern in (("repos", REPOS_LINE_RE), ("depends", DEPENDS_RE), ("touches", TOUCHES_LINE_RE)):
+            found = pattern.match(line)
+            if found:
+                holder = group if key == "touches" and group else phase
+                if holder[key] is None:
+                    holder[key] = (number, found.group(1).strip())
+                break
+        else:
+            if TASK_LINE_RE.match(line):
+                if group:
+                    group["tasks"] += 1
+                else:
+                    phase["loose"].append(number)
+    return phases
+
+
+def phase_repos(phase):
+    """The repo names of a phase's `**Repos:**` line: [] without the line, None when it is not a list of names."""
+    if phase["repos"] is None:
+        return []
+    value = phase["repos"][1]
+    names = REPO_SEPARATOR_RE.split(value.replace("`", "")) if value else []
+    if not names or any(not name or re.search(r"\s", name) for name in names):
+        return None
+    return names
+
+
+def work_groups(phase):
+    """The groups of a phase that one person takes: every `####` heading but `#### Verification`."""
+    return [group for group in phase["groups"] if group["name"] != VERIFICATION_HEADING]
+
+
+@rule("change-plan-shape", "each phase of an active change has its own number, tasks, known repos and its tasks under the headings of its groups",
+      "openspec/schemas/spec-plan/schema.yaml")
+def check_change_plan_shape(root):
+    """Apply and the tracker sync split a phase by its `####` headings: one group of tasks per person.
+
+    In a phase whose `**Repos:**` line lists several repos a group is one of them; in any other phase it is
+    a part of the one repo, named by a slug. A phase names a repo of repos.json, or this workspace repo by
+    the top-level `name` there. Names are checked only when repos.json gives any."""
+    out = []
+    root = Path(root)
+    known = [r["name"] for r in manifest_repos(root) if nonempty_str(r.get("name"))]
+    workspace = workspace_name(root)
+    active, _ = list_change_dirs(root)
+    for change in active:
+        text = read_text(change / "plan.md")
+        if text is None:
+            continue
+        rel = relpath(root, change / "plan.md")
+
+        def bad(line, message):
+            out.append(Violation("change-plan-shape", rel, line, message))
+
+        first_line = {}
+        for phase in plan_phases(text):
+            label = "Phase %d" % phase["number"]
+            if phase["number"] in first_line:
+                bad(phase["line"], "%s is also the phase at line %d. Give each phase its own number: its issue and "
+                                   "its branch are named after it." % (label, first_line[phase["number"]]))
+            first_line.setdefault(phase["number"], phase["line"])
+            if not phase["loose"] and not any(group["tasks"] for group in phase["groups"]):
+                bad(phase["line"], "%s has no task. Add its tasks as `- [ ]` checkboxes, the verification task last: "
+                                   "a phase without tasks counts as done for the phases that depend on it." % label)
+            if phase["repos"] is None and len(known) > 1:
+                bad(phase["line"], "%s has no `**Repos:**` line, and repos.json lists several repos. Add the repos "
+                                   "the phase touches, by their `name` there, in deployment order: "
+                                   "`**Repos:** api → web`." % label)
+            names = phase_repos(phase)
+            if names is None:
+                bad(phase["repos"][0], "`**Repos:**` must list repo names in deployment order, `api → web`, or with "
+                                       "commas when the order is free, `api, web`; it is %r. A plan of a workspace "
+                                       "with one repo has no such line." % phase["repos"][1])
+                continue
+            for name in names:
+                if (known or workspace) and name not in known and name != workspace:
+                    if workspace:
+                        hint = "This workspace repo is `%s`." % workspace
+                    else:
+                        hint = ('When the phase changes files of this workspace repo itself, give it a name first: '
+                                '`"name": "%s"` at the top of repos.json.' % name)
+                    bad(phase["repos"][0], '`**Repos:**` names "%s", which is not a repo of repos.json. Known repos: %s. '
+                                           "Use the `name` of its entry. %s"
+                        % (name, ", ".join(sorted(known)) or "none", hint))
+            groups, by_repo = work_groups(phase), len(names) > 1
+            if not groups:
+                if by_repo:
+                    bad(phase["repos"][0], "%s touches %s, but its tasks are under no repo heading. Put each repo's "
+                                           "tasks under its own `#### <repo>` heading and the verification task under "
+                                           "`#### Verification`, so one person can take each repo."
+                        % (label, " and ".join(names)))
+                continue
+            seen = set()
+            for group in groups:
+                name = group["name"]
+                if by_repo and name not in names:
+                    bad(group["line"], "`#### %s` is not a repo of the `**Repos:**` line of %s (%s). Name the heading "
+                                       "after one of them, or add the repo to the line." % (name, label, phase["repos"][1]))
+                elif not by_repo and name not in names and not SLUG_RE.match(name):
+                    bad(group["line"], "`#### %s` in %s is read as a group of tasks that one person takes, and a group "
+                                       "is named by a slug: lowercase letters, digits and single hyphens, as in "
+                                       "`#### backend`. Rename it, or write it as plain text." % (name, label))
+                elif name in seen:
+                    bad(group["line"], "`#### %s` appears twice in %s. Keep one heading per group, with all its tasks."
+                        % (name, label))
+                elif not group["tasks"]:
+                    bad(group["line"], "`#### %s` has no task in %s. Add its tasks, or remove the group." % (name, label))
+                seen.add(name)
+            if by_repo:
+                for name in names:
+                    if name not in seen:
+                        bad(phase["repos"][0], "%s lists %s but has no `#### %s` heading. Put that repo's tasks under "
+                                               "their own heading." % (label, name, name))
+            if phase["loose"]:
+                count = len(phase["loose"])
+                bad(phase["loose"][0], "%d task%s of %s outside a group heading. Move each one under the `####` heading "
+                                       "of the group it belongs to; a task that needs two groups is two tasks."
+                    % (count, "" if count == 1 else "s", label))
+            if not any(group["tasks"] for group in phase["groups"] if group["name"] == VERIFICATION_HEADING):
+                bad(phase["line"], "%s has group headings but no `#### Verification` heading with its verification "
+                                   "task. Add it after the groups, as in the template." % label)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# 13. change-plan-touches
+# ---------------------------------------------------------------------------------------------
+
+def parse_touches(value):
+    """The paths of a `**Touches:**` value, `none` being []: each one normalized, without `./` or a trailing `/`.
+
+    None when the value is not a list of paths in backticks, or a path is absolute, has `..` or a wildcard."""
+    if value == "none":
+        return []
+    items = re.findall(r"`([^`]*)`", value)
+    if not items or re.sub(r"`[^`]*`", "", value).strip(", \t"):
+        return None
+    paths = []
+    for item in items:
+        path = normalize_rel(item.strip())
+        if path is None or re.search(r"[*?\[\]{}]", path):
+            return None
+        paths.append(path)
+    return paths
+
+
+def paths_overlap(one, other):
+    """True when the two paths are the same, or one is a directory that holds the other."""
+    return one == other or one.startswith(other + "/") or other.startswith(one + "/")
+
+
+@rule("change-plan-touches", "each phase or group of an active change lists the paths it touches, and work built at the same time touches different ones",
+      "openspec/schemas/spec-plan/schema.yaml")
+def check_change_plan_touches(root):
+    """Two runs that edit one file conflict when they merge.
+
+    Work is built at the same time when it is two groups of one phase, or two phases where the later one
+    does not wait for the code of the earlier: no plain dependency leads to it, and a `(contract)` one does
+    not make it wait. Paths are compared inside one repo. Overlaps are looked for only in a plan whose phases
+    are numbered once and whose `**Depends on:**` and `**Repos:**` lines are valid: the other rules report those."""
+    out = []
+    root = Path(root)
+    active, _ = list_change_dirs(root)
+    for change in active:
+        text = read_text(change / "plan.md")
+        if text is None:
+            continue
+        rel = relpath(root, change / "plan.md")
+
+        def bad(line, message):
+            out.append(Violation("change-plan-touches", rel, line, message))
+
+        phases = plan_phases(text)
+        comparable = len(set(phase["number"] for phase in phases)) == len(phases)
+        units = []                             # (phase, label, repo, line of its Touches line, paths)
+        for phase in phases:
+            label = "Phase %d" % phase["number"]
+            names, groups = phase_repos(phase), work_groups(phase)
+            if names is None:
+                comparable, names = False, []
+            by_repo = len(names) > 1
+            if by_repo and not groups:
+                comparable = False             # change-plan-shape asks for the groups first
+                continue
+            if groups:
+                if phase["touches"]:
+                    bad(phase["touches"][0], "%s has group headings, so each group lists its own paths. Move the paths "
+                                             "of this line under the headings." % label)
+                holders = [(group, "`#### %s` of %s" % (group["name"], label),
+                            group["name"] if by_repo else "".join(names[:1])) for group in groups]
+            else:
+                holders = [(phase, label, "".join(names[:1]))]
+            for holder, name, repo in holders:
+                if holder["touches"] is None:
+                    bad(holder["line"], "%s has no `**Touches:**` line. List the files and directories it creates or "
+                                        "changes, from the root of their repo, each in backticks: "
+                                        "`**Touches:** `src/orders/`, `db/migrations/``. Write `none` when it changes no file."
+                        % name)
+                    continue
+                line, value = holder["touches"]
+                paths = parse_touches(value)
+                if paths is None:
+                    bad(line, "`**Touches:**` must be `none` or paths in backticks separated by commas, from the root "
+                              "of their repo, without wildcards or `..`; it is %r. A directory covers everything under it."
+                        % value)
+                    continue
+                units.append((phase, name, repo, line, paths))
+
+        reach, waits = {}, {}                  # phase number -> the phases before it: all of them, and the ones it waits for
+        for phase in phases:
+            depends = parse_depends(phase["depends"][1]) if phase["depends"] else None
+            if depends is None or any(number not in reach for number, _ in depends):
+                comparable = False
+                break
+            reach[phase["number"]], waits[phase["number"]] = set(), set()
+            for number, contract in depends:
+                reach[phase["number"]] |= {number} | reach[number]
+                if not contract:
+                    waits[phase["number"]] |= {number} | reach[number]
+        if not comparable:
+            continue
+        for index, (phase, name, repo, line, paths) in enumerate(units):
+            for other_phase, other_name, other_repo, _, other_paths in units[:index]:
+                same_phase = phase is other_phase
+                if repo != other_repo or (not same_phase and other_phase["number"] in waits[phase["number"]]):
+                    continue
+                shared = sorted(set(max(a, b, key=len) for a in paths for b in other_paths if paths_overlap(a, b)))
+                if not shared:
+                    continue
+                if same_phase:
+                    fix = "Give each path to one group, or move that edit to a phase this one depends on."
+                else:
+                    fix = ("Move that edit to a phase both depend on, or make Phase %d depend on Phase %d without `(contract)`."
+                           % (phase["number"], other_phase["number"]))
+                bad(line, "%s and %s are built at the same time and both touch %s: two runs that edit one file "
+                          "conflict when they merge. %s" % (other_name, name, ", ".join("`%s`" % s for s in shared), fix))
     return out
 
 

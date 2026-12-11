@@ -6,8 +6,10 @@ x-tracker: linear
 # What the schema leaves to the workspace: how a repo named in a plan is found, and what a
 # change records. The CLI hands this text to every operation.
 context: |
-  Repos: a plan names repos by their repos.json `name`. Resolve each one's checkout, branch and
-  verification command as docs/agents/working-on-a-repo.md says (`make repo-check REPO=<name>`).
+  Repos: a plan names repos by their repos.json `name`, and this workspace repo itself by the
+  top-level `name` of repos.json. Resolve each one's checkout, branch and verification command
+  as docs/agents/working-on-a-repo.md says (`make repo-check REPO=<name>`; `make check` and
+  `make test` for the workspace repo).
   Products are optional. When repos.json declares `products`, every change records exactly one
   as `x-product: <slug>` in .openspec.yaml: the user's selection, else the recorded one; if
   neither, list the products from repos.json and ask. Never infer it from code or a tracker
@@ -19,20 +21,24 @@ context: |
   Run by: fill `created_by` in plan.md with the output of `scripts/agent-info.py`, as printed, and
   each `Implemented by:` line with the same three values. It reads the tool, model and reasoning
   effort that Claude Code or Codex records for the running session.
-  Taken work: with a tracker, the issue of a phase or of a repo of it says who has it, and apply
-  takes it there before writing code (the apply guidance below). Without one, the only sign is a
-  pushed branch of the phase, so the team agrees who takes what before starting.
+  Taken work: with a tracker, the issue of a phase or of a group of it says who has it, and apply
+  takes it there before writing code (the apply guidance below). The tracker records the
+  person, not the session, so an issue the same person started counts as taken in every
+  checkout that does not hold that work, unless the user names the work for the run. Without a
+  tracker nothing records a take, so one developer works on the change and, when running
+  several sessions at once, names a different phase in each (`phase 2`), because every unnamed
+  run takes the first free phase.
 
 # Tracker hooks. They apply only when x-tracker is not none, and they are the same for every
 # tracker, so switching tracker is that one line.
 rules:
   plan:
-    - "Unless `x-tracker` at the top of openspec/config.yaml is none, run the openspec-tracker-sync skill after writing or editing plan.md. It keeps one issue per phase, and one per repo of a phase with several, writes each reference at the end of its heading, and mirrors `Depends on` as blocking relations."
+    - "Unless `x-tracker` at the top of openspec/config.yaml is none, run the openspec-tracker-sync skill after writing or editing plan.md. It keeps one issue per phase, and one per group of a phase with group headings, writes each reference at the end of its heading, and mirrors `Depends on` as relations between the issues."
 
 operations:
   apply:
     guidance:
-      - "Unless `x-tracker` in openspec/config.yaml is none: before writing code, take the issue of each piece of work the run picked (the repo's issue in a phase with repo headings, else the phase's), as the State section of the openspec-tracker-sync skill says. An issue that someone else started or is assigned means that work is taken: leave it and pick other work or stop. That is the only tracker write apply makes."
+      - "Unless `x-tracker` in openspec/config.yaml is none: before writing code, take the issue of each piece of work the run picked (the group's issue in a phase with group headings, else the phase's), as the State section of the openspec-tracker-sync skill says. An issue that someone else started or is assigned means that work is taken, and so does one the same person started from another checkout, unless the user named that work: leave it and pick other work or stop. That is the only tracker write apply makes."
   archive:
     guidance:
-      - "Unless `x-tracker` in openspec/config.yaml is none: before archiving, run the openspec-tracker-sync skill and report every phase or repo issue that is not finished, leaving it unchanged; the user decides whether to archive anyway."
+      - "Unless `x-tracker` in openspec/config.yaml is none: before archiving, run the openspec-tracker-sync skill and report every phase or group issue that is not finished, leaving it unchanged; the user decides whether to archive anyway."

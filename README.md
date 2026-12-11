@@ -70,7 +70,8 @@ else has taken a phase.
 
 `/openspec-propose` writes lean specs and one `plan.md`, `/openspec-apply-change` implements one
 phase per run and stops, and `/openspec-archive-change` merges the specs. `/create-pull-request`
-writes the PR of each phase. In a single repo the plan has no `**Repos:**` lines.
+writes the PR of each phase. In a single repo the plan has no `**Repos:**` lines, and a phase
+can still be split into groups, one per part of the repo, that different people build at once.
 
 ## Set up a new meta repo
 
@@ -146,7 +147,29 @@ make check && make test
 
 Conflicts can only come from instance-owned files (below) or from harness files the meta
 changed on purpose, such as the `x-tracker` line: keep the meta's side for those. Open the
-result as a PR in the meta.
+result as a PR in the meta, and merge it with a merge commit.
+
+A meta that merges pull requests by squash loses that merge commit. Git then still takes the
+harness commit of the update before as the common ancestor, and the next `git merge` conflicts
+in every file the harness changed again. Such a meta applies the harness changes as a patch,
+from the harness commit it took last:
+
+```bash
+git fetch harness
+git checkout -b chore/harness-update origin/main
+git log --grep 'update the harness to' -1 --format=%s     # the harness commit it took last
+git diff --binary <that commit> harness/main | git apply --3way --index
+git commit -m "chore: update the harness to $(git rev-parse --short harness/main)"
+make check && make test
+```
+
+Give the PR the same title, so the squashed commit names the harness commit for the next update.
+
+After an update, `make check` can fail on the active changes of the meta, because their
+`plan.md` was written under the older schema. Fix each plan as the messages say (a
+`**Depends on:**` line, group headings, `**Touches:**` lines) in the same PR. When a phase
+changes files of the meta itself, set the top-level `name` in `repos.json` and use it in the
+phase's `**Repos:**` line.
 
 ## Harness files and your files
 
@@ -179,12 +202,12 @@ A change goes through OpenSpec's skills, one phase per run:
 /openspec-explore How are duplicate orders handled today? Compare ways to give orders a durable id.
 /openspec-propose durable-order-identity, from what we just agreed.
 /openspec-apply-change durable-order-identity        # the first free phase, then review and open the PRs
-/openspec-apply-change durable-order-identity phase 3 api  # or the phase, and the repo of it, you take
+/openspec-apply-change durable-order-identity phase 3 api  # or the phase, and the group of it, you take
 /openspec-archive-change durable-order-identity
 ```
 
-Phases say which phases they depend on, so a team builds the independent ones, and the repos of
-one phase, at the same time: see [Several people on one change](docs/reference/specs.md#several-people-on-one-change).
+Phases say which phases they depend on, so a team builds the independent ones, and the groups
+of one phase, at the same time: see [Several people on one change](docs/reference/specs.md#several-people-on-one-change).
 
 ## Reference
 

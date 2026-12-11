@@ -1,6 +1,6 @@
 interface:
   display_name: "OpenSpec tracker sync"
-  short_description: "Sync a change to Linear or GitHub, one issue per phase and repo"
-  default_prompt: "Use $openspec-tracker-sync to sync the active change to the issue tracker set in openspec/config.yaml, with one issue per phase of plan.md, one per repo of a phase with several, and the dependencies between phases."
+  short_description: "Sync a change to Linear or GitHub, one issue per phase and group"
+  default_prompt: "Use $openspec-tracker-sync to sync the active change to the issue tracker set in openspec/config.yaml, with one issue per phase of plan.md, one per group of a phase split into groups, and the dependencies between phases."
 policy:
   allow_implicit_invocation: true

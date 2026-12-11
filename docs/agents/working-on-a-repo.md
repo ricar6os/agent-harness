@@ -3,7 +3,8 @@
 Read this before you edit, commit or open a PR in `repos/<name>` or in this workspace repo. Each
 `repos/<name>` is its own git repository; the meta root never versions product code. For this
 workspace repo itself, branch and open the PR from the root (steps 3 and 5 without `-C repos/<name>`),
-and verify with `make check` and `make test` instead of `make repo-check`.
+and verify with `make check` and `make test` instead of `make repo-check`. A plan names this
+workspace repo by the top-level `name` of `repos.json`.
 
 ## Steps
 
@@ -15,14 +16,17 @@ and verify with `make check` and `make test` instead of `make repo-check`.
    meta repo. Prefer the repo's own skills over root-level ones when both exist. The hook denies
    an edit in the repo until you have read its `AGENTS.md` (and its `CLAUDE.md`, when it has its own
    content): read the file the block names, then repeat the edit.
-3. Branch inside the repo; never commit to its default branch. In a meta worktree, repos start
-   detached at `origin/<branch>`:
-   `git -C repos/<name> checkout -b <type>/<short-slug>` (for example `feat/…`, `fix/…`, `chore/…`).
+3. Branch inside the repo, from its default branch as fetched; never commit to the default
+   branch. In a meta worktree, repos start detached at `origin/<branch>`:
+   `git -C repos/<name> checkout -b <type>/<short-slug> origin/<branch>` (for example `feat/…`,
+   `fix/…`, `chore/…`). Start there also when the checkout sits on another branch, such as the
+   one an earlier run left. Fetch first, because step 1 does not move a repo on a working branch.
    For a phase of an OpenSpec change the slug is `<change>-phase-<N>`, the same in every repo of
-   the phase. In this workspace repo, a run that implements only some repos of a phase adds
-   them (`<change>-phase-<N>-api`), because someone else's run of the same phase has its own
-   branch here. When the user says to build on a phase that is not merged yet, start each branch
-   from that phase's branch instead (`origin/<change>-phase-<K>`).
+   the phase. A run that implements only some groups of a phase adds them
+   (`<change>-phase-<N>-api`) wherever another run of that phase has its own branch: in this
+   workspace repo, and in a repo whose parts are the groups. When the user says to build on a phase that is not merged yet, start each branch
+   from that phase's branch instead: the local one when this checkout built the phase, else the
+   one on `origin`.
 4. Make the change and run `make repo-check REPO=<name>`. When the manifest declares no `check` for
    the repo, find its command (its `AGENTS.md`, Makefile, package.json, pyproject.toml, CI), run
    it, and propose adding it as `check` in `repos.json`. Commit inside the repo, with a message
@@ -32,9 +36,10 @@ and verify with `make check` and `make test` instead of `make repo-check`.
 5. Push, then open the PR from inside the repo:
    `git -C repos/<name> push -u origin HEAD`, then use the `create-pull-request` skill (title,
    body, `gh pr create`). Pushing to a branch that already has an open PR: use the skill again.
-6. A phase of an OpenSpec change: apply implements one phase of `plan.md` per run, or the repos
-   of it that the user named, with one commit per repo, and stops. Then open one PR per repo of
-   the run, in the order of the phase's `**Repos:**` line; the `create-pull-request` skill records
+6. A phase of an OpenSpec change: apply implements one phase of `plan.md` per run, or the groups
+   of it that the user named, with one commit per repo, and stops there. It does steps 1 to 4
+   and never step 5. The user reviews the run. When they ask for the pull requests, push and
+   open one PR per repo of the run, in the order of the phase's `**Repos:**` line; the `create-pull-request` skill records
    each PR under the tasks it implements and links the sibling PRs. This workspace repo is one more
    repo of every run, and the last: its branch carries the change's files (`plan.md` with the
    checked tasks and the PR links), and its PR is opened after the others.
@@ -42,8 +47,9 @@ and verify with `make check` and `make test` instead of `make repo-check`.
 
 ## Several people on one change
 
-Phases with no dependency between them, and the repos of one phase, are built at the same time
-by different people. What makes that work:
+Phases that do not wait for each other, and the groups of one phase, are built at the same
+time by different people. A group is a repo of the phase, or a part of its one repo. What makes
+that work:
 
 - **Merge the change first.** A change that more than one person implements reaches this repo's
   default branch through its own PR (specs and `plan.md`, with the issue references the tracker
@@ -51,19 +57,37 @@ by different people. What makes that work:
 - **Take work before starting it.** `/openspec-apply-change <change>` takes the first phase that
   is free; `phase 2` or `phase 2 api` after the name picks one. Apply takes the work in the
   tracker before it writes code and stops when someone else has it (skill
-  `openspec-tracker-sync`, "State"). With `x-tracker: none` the only sign is a pushed branch of
-  the phase, so agree who takes what.
+  `openspec-tracker-sync`, "State").
+- **One person, several sessions.** Each session works in its own checkout; a meta worktree
+  has its own checkout of every repo. With a tracker, a session leaves alone the work the same
+  person started from another checkout, unless the user names it. With `x-tracker: none`
+  nothing records a take, so one developer works on the change and names a different phase in
+  each session (`phase 2`), because every unnamed run takes the first free phase.
 - **To know what is in progress, read the tracker**, when the workspace uses one. Apply takes
   an issue before it writes code, so the tracker shows work long before anything merges. The
   checkboxes of `plan.md` on the default branch show only merged work: an unchecked task there
   may be half built on someone's branch.
-- **A phase that depends on another** waits until that phase's tasks are checked in your
-  checkout: sync after its PRs merge. Building on its unmerged branch is the user's call.
-- **A repo without its provider** is built against the phase's Contracts and proved with the
-  contract tests. The phase's verification task stays unchecked until one run has every repo of
-  the phase: after the repo PRs merge, run apply for that phase once more.
+- **A phase that depends on another** waits until that phase is merged: all its tasks checked
+  in `plan.md` on the default branch. Tasks checked only in your checkout, on the branch of a
+  phase you built and have not merged, do not count. Building on its unmerged branch is the
+  user's call. Apply says when that is possible.
+- **A dependency marked `(contract)` does not make a phase wait.** `**Depends on:** Phase 1
+  (contract)` says the phase needs only a contract that Phase 1 lists, so both are built at the
+  same time. Its PRs merge and deploy after the provider's.
+- **Work without its provider** (a group whose contract another group provides, or a phase
+  that depends on another by `(contract)`) is built against the Contracts and proved with the
+  contract tests. The provider's own test proves that it serves every name the Contracts
+  give, because the other side was built from those words and not from the provider's code.
+  The phase's verification task stays unchecked until one run has every group
+  of the phase and the code of the phases it depends on: after those PRs merge, run apply for
+  that phase once more.
+- **Work built at the same time touches different paths.** Each phase, or each group of it,
+  lists its paths in a `**Touches:**` line, and `make check` (rule `change-plan-touches`) fails
+  when two that are built at the same time share one. Apply adds to its own line the paths it
+  had to change beyond it, so the check sees the conflict before the merge does.
 - **`plan.md` merges without conflicts** because each run edits only its own lines: the
-  checkboxes of its tasks, and the `Implemented by:` and `PR:` lines under them. Edit nothing
+  checkboxes of its tasks, the `Implemented by:` and `PR:` lines under them, and its own
+  `**Touches:**` line. Edit nothing
   else in the plan on a phase branch; a change to the plan itself goes in its own PR.
 
 ## Commits & PRs
@@ -74,8 +98,8 @@ Applies to every commit and PR, inside `repos/<name>` and in this meta repo.
   `<type>(<scope>): <description>`, with `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `ci`,
   `build` or `perf`; scope optional.
 - How commits and PRs name the task depends on `x-tracker` in `openspec/config.yaml`. For a
-  phase of a plan, the task is the issue of the repo's heading in `plan.md` when the phase has one
-  heading per repo, else the issue of the phase's heading (skill `create-pull-request`, "Title"):
+  phase of a plan, the task is the issue of the group's heading in `plan.md` when the phase has
+  group headings, else the issue of the phase's heading (skill `create-pull-request`, "Title"):
   - `linear`: when the work has a task, its id is the **first word of the description**, in
     every commit and in the PR title: `chore(auth): ABC-123 rotate the signing key`. Work
     without a task has none. Nothing requires it: no hook or check can know whether a task exists.

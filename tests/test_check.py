@@ -126,6 +126,17 @@ class ManifestTests(Base):
     def test_unknown_top_level_key(self):
         self.assertViolation(self.edit(lambda d: d.update(extra=1)), "manifest", 'unknown top-level key "extra"')
 
+    def test_workspace_name(self):
+        self.assertClean(self.edit(lambda d: d.update(name="acme-meta")))
+        for value in ("", "two words", 3, "-x"):
+            with self.subTest(value=value):
+                self.assertViolation(self.edit(lambda d: d.update(name=value)), "manifest",
+                                     '"name" must be the name plans use for this workspace repo')
+
+    def test_workspace_named_like_a_repo(self):
+        self.assertViolation(self.edit(lambda d: d.update(name="api")), "manifest",
+                             'name "api" is both this workspace (the top-level "name") and repos[0]')
+
     def test_org_empty(self):
         self.assertViolation(self.edit(lambda d: d.update(org="")), "manifest", '"org" must be a non-empty string')
 
@@ -958,10 +969,20 @@ class ChangePhaseDepsTests(Base):
                          [v.message[:26] for v in vs])
 
     def test_value_is_none_or_a_list_of_phases(self):
-        for value in ("", "the first phase", "Phase 1 and Phase 2", "None"):
+        for value in ("", "the first phase", "Phase 1 and Phase 2", "None", "Phase 1 (contracts)", "Phase 1(contract)"):
             with self.subTest(value=value):
                 vs = self.plan("### Phase 1: A\n\n**Depends on:** none\n\n### Phase 2: B\n\n**Depends on:** %s\n" % value)
                 self.assertViolation(vs, "change-phase-deps", "must be `none` or a list of earlier phases")
+
+    def test_a_dependency_by_contract(self):
+        self.assertClean(self.plan("### Phase 1: A\n\n**Depends on:** none\n\n**Contracts**\n\n| `GET /x` | api | x |\n\n"
+                                   "### Phase 2: B\n\n**Depends on:** none\n\n"
+                                   "### Phase 3: C\n\n**Depends on:** Phase 1 (contract), Phase 2\n"))
+
+    def test_a_dependency_by_contract_needs_the_contract(self):
+        vs = self.plan("### Phase 1: A\n\n**Depends on:** none\n\n### Phase 2: B\n\n**Depends on:** Phase 1 (contract)\n")
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-phase-deps", "Phase 2 depends on Phase 1 by `(contract)`, but Phase 1 lists no `**Contracts**`")
 
     def test_the_line_of_another_section_does_not_count(self):
         vs = self.plan("### Phase 1: A\n\n- [ ] x\n\n## Notes\n\n**Depends on:** none\n")
@@ -971,6 +992,243 @@ class ChangePhaseDepsTests(Base):
         write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "### Phase 1: A\n")
         write(self.ws, "openspec/changes/add-y/.openspec.yaml", "schema: spec-plan\n")
         self.assertClean(self.rule("change-phase-deps"))
+
+
+TWO_REPOS = ("### Phase 1: A [ABC-1]\n\n**Depends on:** none\n\n**Repos:** api → web\n\n"
+             "#### api [ABC-2]\n\n- [x] endpoint\n\n#### web [#14]\n\n- [ ] screen\n\n"
+             "#### Verification\n\n- [ ] verify\n\n")
+
+
+class ChangePlanShapeTests(Base):
+    """The fixture's repos.json lists two repos, api and web."""
+
+    def plan(self, body):
+        write(self.ws, "openspec/changes/add-x/plan.md", "# Plan\n\n## Phases\n\n" + body)
+        return self.rule("change-plan-shape")
+
+    def repos(self, *names):
+        write(self.ws, "repos.json", json.dumps({"org": "acme", "repos": [{"name": n, "url": "u"} for n in names]}))
+
+    def test_green(self):
+        self.assertClean(self.plan(TWO_REPOS
+                                   + "### Phase 2: B\n\n**Repos:** `web`, `api`\n\n#### web\n\n1. [ ] a\n\n#### api\n\n"
+                                     "* [ ] b\n\n#### Verification\n\n- [ ] verify\n\n"
+                                   + "### Phase 3: One repo\n\n**Repos:** api\n\n- [ ] a\n- [ ] verify\n"))
+
+    def test_a_workspace_with_one_repo_needs_no_repos_line(self):
+        for names in ((), ("api",)):
+            with self.subTest(names=names):
+                self.repos(*names)
+                self.assertClean(self.plan("### Phase 1: A\n\n- [ ] a\n- [ ] verify\n"))
+
+    def test_phase_number_used_twice(self):
+        vs = self.plan(TWO_REPOS + TWO_REPOS)
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 is also the phase at line 5")
+
+    def test_phase_without_tasks(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** api\n\nNot a task: [ ] and - [link](x)\n")
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 has no task")
+
+    def test_phase_without_the_line_when_there_are_several_repos(self):
+        vs = self.plan("### Phase 1: A\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 has no `**Repos:**` line")
+
+    def test_the_line_lists_names_only(self):
+        for value in ("", "api and web", "api → web (only the banner)", "api,, web"):
+            with self.subTest(value=value):
+                vs = self.plan("### Phase 1: A\n\n**Repos:** %s\n\n- [ ] a\n" % value)
+                self.assertViolation(vs, "change-plan-shape", "must list repo names")
+
+    def test_repo_that_is_not_in_the_manifest(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** mobile\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", '`**Repos:**` names "mobile"')
+        self.assertIn("Known repos: api, web", vs[0].message)
+        self.assertIn('`"name": "mobile"` at the top of repos.json', vs[0].message)
+
+    def workspace(self, name, *repos):
+        write(self.ws, "repos.json", json.dumps({"org": "acme", "name": name,
+                                                 "repos": [{"name": n, "url": "u"} for n in repos]}))
+
+    def test_a_phase_names_the_workspace_repo(self):
+        self.workspace("meta", "api", "web")
+        self.assertClean(self.plan("### Phase 1: Docs\n\n**Repos:** meta\n\n- [ ] a\n- [ ] verify\n\n"
+                                   "### Phase 2: B\n\n**Repos:** meta → api\n\n#### meta\n\n- [ ] a\n\n"
+                                   "#### api\n\n- [ ] b\n\n#### Verification\n\n- [ ] verify\n"))
+
+    def test_another_name_than_the_workspace(self):
+        self.workspace("meta", "api", "web")
+        vs = self.plan("### Phase 1: A\n\n**Repos:** workspace\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "This workspace repo is `meta`.")
+
+    def test_the_workspace_name_is_checked_without_repos(self):
+        self.workspace("meta")
+        self.assertClean(self.plan("### Phase 1: A\n\n**Repos:** meta\n\n- [ ] a\n- [ ] verify\n"))
+        vs = self.plan("### Phase 1: A\n\n**Repos:** mobile\n\n- [ ] a\n")
+        self.assertViolation(vs, "change-plan-shape", "Known repos: none")
+
+    def test_names_are_not_checked_when_the_manifest_lists_no_repo(self):
+        self.repos()
+        self.assertClean(self.plan(TWO_REPOS))
+
+    def test_several_repos_and_no_heading(self):
+        vs = self.plan("### Phase 1: A\n\n**Repos:** api → web\n\n- [ ] a\n- [ ] b\n")
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 touches api and web, but its tasks are under no repo heading")
+
+    def test_repo_of_the_line_without_a_heading(self):
+        vs = self.plan(TWO_REPOS.replace("#### web [#14]\n\n- [ ] screen\n\n", ""))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "Phase 1 lists web but has no `#### web` heading")
+
+    def test_heading_that_is_not_a_repo_of_the_line(self):
+        vs = self.plan(TWO_REPOS.replace("#### Verification", "#### Notes\n\n- [ ] n\n\n#### Verification"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### Notes` is not a repo of the `**Repos:**` line of Phase 1")
+
+    def test_heading_used_twice(self):
+        vs = self.plan(TWO_REPOS.replace("#### Verification", "#### api\n\n- [ ] more\n\n#### Verification"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### api` appears twice in Phase 1")
+
+    def test_heading_without_tasks(self):
+        vs = self.plan(TWO_REPOS.replace("- [ ] screen\n", "Nothing yet.\n"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### web` has no task in Phase 1")
+
+    def test_tasks_outside_a_heading(self):
+        vs = self.plan(TWO_REPOS.replace("#### api", "- [ ] both repos\n- [ ] another\n\n#### api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "2 tasks of Phase 1 outside a group heading")
+        self.assertEqual(11, vs[0].line)   # the first of the two tasks
+
+    def test_repo_headings_without_verification(self):
+        for cut in ("#### Verification\n\n- [ ] verify\n\n", "- [ ] verify\n"):
+            with self.subTest(cut=cut):
+                vs = self.plan(TWO_REPOS.replace(cut, ""))
+                self.assertEqual(1, len(vs))
+                self.assertViolation(vs, "change-plan-shape", "no `#### Verification` heading with its verification task")
+
+    def test_groups_of_a_phase_with_one_repo_are_parts_of_it(self):
+        parts = "#### backend [ABC-2]\n\n- [ ] a\n\n#### web-ui\n\n- [ ] b\n\n#### Verification\n\n- [ ] verify\n\n"
+        self.assertClean(self.plan("### Phase 1: A\n\n**Repos:** api\n\n" + parts))
+        self.repos()
+        self.assertClean(self.plan("### Phase 1: A\n\n" + parts))
+
+    def test_a_part_is_named_by_a_slug(self):
+        self.repos("api")
+        vs = self.plan("### Phase 1: A\n\n#### Open questions\n\n- [ ] a\n\n#### Verification\n\n- [ ] verify\n")
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-shape", "`#### Open questions` in Phase 1 is read as a group of tasks")
+
+    def test_parts_follow_the_rules_of_groups(self):
+        self.repos("api")
+        vs = self.plan("### Phase 1: A\n\n- [ ] loose\n\n#### backend\n\n- [ ] a\n\n#### web\n\nNothing yet.\n")
+        self.assertEqual(3, len(vs))
+        for fragment in ("1 task of Phase 1 outside a group heading", "`#### web` has no task in Phase 1",
+                         "Phase 1 has group headings but no `#### Verification`"):
+            self.assertViolation(vs, "change-plan-shape", fragment)
+
+    def test_archived_changes_and_changes_without_a_plan_are_not_checked(self):
+        write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "### Phase 1: A\n\n### Phase 1: B\n")
+        write(self.ws, "openspec/changes/add-y/.openspec.yaml", "schema: spec-plan\n")
+        self.assertClean(self.rule("change-plan-shape"))
+
+
+def phase(number, depends="none", touches=None, repos=None, body="- [ ] a\n"):
+    lines = ["### Phase %d: P%d" % (number, number), "", "**Depends on:** %s" % depends, ""]
+    if repos:
+        lines += ["**Repos:** %s" % repos, ""]
+    if touches is not None:
+        lines += ["**Touches:** %s" % touches, ""]
+    return "\n".join(lines) + "**Contracts**\n\n" + body + "\n"
+
+
+def group(name, touches=None):
+    return "#### %s\n\n%s- [ ] a\n\n" % (name, "**Touches:** %s\n\n" % touches if touches is not None else "")
+
+
+class ChangePlanTouchesTests(Base):
+    """The fixture's repos.json lists two repos, api and web."""
+
+    def plan(self, *phases):
+        write(self.ws, "openspec/changes/add-x/plan.md", "# Plan\n\n## Phases\n\n" + "".join(phases))
+        return self.rule("change-plan-touches")
+
+    def test_green(self):
+        self.assertClean(self.plan(
+            phase(1, touches="`src/orders/`, `db/migrations/001.sql`", repos="api"),
+            phase(2, touches="`src/billing`, `./docs/`", repos="api"),
+            phase(3, touches="none", repos="api"),
+            phase(4, repos="api → web", body=group("api [ABC-2]", "`src/stats/`") + group("web", "`src/orders/`")
+                  + "#### Verification\n\n- [ ] verify\n")))
+
+    def test_phase_without_the_line(self):
+        vs = self.plan(phase(1, repos="api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "Phase 1 has no `**Touches:**` line")
+
+    def test_group_without_the_line(self):
+        vs = self.plan(phase(1, body=group("backend", "`src/`") + group("web")))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "`#### web` of Phase 1 has no `**Touches:**` line")
+
+    def test_a_phase_with_groups_has_no_line_of_its_own(self):
+        vs = self.plan(phase(1, touches="`src/`", body=group("backend", "`api/`") + group("web", "`ui/`")))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "Phase 1 has group headings, so each group lists its own paths")
+
+    def test_the_line_lists_paths_in_backticks(self):
+        for value in ("", "src/orders/", "`src/**/*.ts`", "`/etc/hosts`", "`../other`", "`src/` and `db/`", "None"):
+            with self.subTest(value=value):
+                vs = self.plan(phase(1, touches=value, repos="api"))
+                self.assertEqual(1, len(vs))
+                self.assertViolation(vs, "change-plan-touches", "must be `none` or paths in backticks")
+
+    def test_two_phases_that_do_not_wait_for_each_other_share_a_path(self):
+        vs = self.plan(phase(1, touches="`src/orders/`, `src/routes.ts`", repos="api"),
+                       phase(2, touches="`src/routes.ts`, `src/orders/cancel/`", repos="api"))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "Phase 1 and Phase 2 are built at the same time and both touch "
+                                                        "`src/orders/cancel`, `src/routes.ts`")
+        self.assertIn("make Phase 2 depend on Phase 1 without `(contract)`", vs[0].message)
+
+    def test_a_directory_does_not_overlap_a_name_that_starts_like_it(self):
+        self.assertClean(self.plan(phase(1, touches="`src/order`", repos="api"), phase(2, touches="`src/orders/`", repos="api")))
+
+    def test_a_phase_that_waits_for_the_other_may_share_its_paths(self):
+        self.assertClean(self.plan(phase(1, touches="`src/`", repos="api"),
+                                   phase(2, depends="Phase 1", touches="`docs/`", repos="api"),
+                                   phase(3, depends="Phase 2", touches="`src/`", repos="api")))
+
+    def test_a_dependency_by_contract_does_not_make_a_phase_wait(self):
+        vs = self.plan(phase(1, touches="`src/`", repos="api"),
+                       phase(2, depends="Phase 1 (contract)", touches="`src/routes.ts`", repos="api"))
+        self.assertViolation(vs, "change-plan-touches", "Phase 1 and Phase 2 are built at the same time")
+
+    def test_a_phase_waits_for_what_its_plain_dependency_was_built_against(self):
+        self.assertClean(self.plan(phase(1, touches="`src/`", repos="api"),
+                                   phase(2, depends="Phase 1 (contract)", touches="`docs/`", repos="api"),
+                                   phase(3, depends="Phase 2", touches="`src/`", repos="api")))
+
+    def test_paths_of_different_repos_do_not_overlap(self):
+        self.assertClean(self.plan(phase(1, touches="`src/`", repos="api"), phase(2, touches="`src/`", repos="web")))
+
+    def test_two_groups_of_a_phase_share_a_path(self):
+        vs = self.plan(phase(1, repos="api", body=group("backend", "`src/`") + group("web", "`src/ui/`")))
+        self.assertEqual(1, len(vs))
+        self.assertViolation(vs, "change-plan-touches", "`#### backend` of Phase 1 and `#### web` of Phase 1 are built at the same time")
+        self.assertIn("Give each path to one group", vs[0].message)
+
+    def test_overlaps_wait_for_valid_dependencies(self):
+        """change-phase-deps reports the line; without it nobody knows which phases wait for which."""
+        self.assertClean(self.plan(phase(1, touches="`src/`", repos="api"),
+                                   phase(2, depends="the first one", touches="`src/`", repos="api")))
+
+    def test_archived_changes_and_changes_without_a_plan_are_not_checked(self):
+        write(self.ws, "openspec/changes/archive/2026-01-01-add-x/plan.md", "### Phase 1: A\n\n- [ ] a\n")
+        write(self.ws, "openspec/changes/add-y/.openspec.yaml", "schema: spec-plan\n")
+        self.assertClean(self.rule("change-plan-touches"))
 
 
 class ConventionTextTests(unittest.TestCase):
@@ -1022,7 +1280,7 @@ class CliTests(Base):
         code, out, _ = self.run_main("--list")
         self.assertEqual(0, code)
         self.assertEqual([r.id for r in check.RULES], [l.split()[0] for l in out.splitlines()])
-        self.assertEqual(11, len(check.RULES))
+        self.assertEqual(13, len(check.RULES))
 
     def test_skip_is_reported_and_counted(self):
         with mock.patch.object(check.shutil, "which", return_value=None):
