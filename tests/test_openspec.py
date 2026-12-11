@@ -180,6 +180,8 @@ class OpenSpecContractTests(unittest.TestCase):
         self.assertIn("A `(contract)` dependency does not hold the phase back", data["instruction"])
         self.assertIn("Start the branch from the default branch as fetched", data["instruction"])
         self.assertIn("what it serves carries every name the Contracts give", data["instruction"])
+        self.assertIn("exercised each behaviour the phase's Tests list in the running app", data["instruction"])
+        self.assertIn("List also what got in the way, even when the run worked around it", data["instruction"])
         self.assertIn("take the issue of each piece of work", " ".join(data["operationGuidance"]))
         self.assertIn("the same person started from another checkout", " ".join(data["operationGuidance"]))
         self.assertIn("openspec-tracker-sync", " ".join(data["operationGuidance"]))

@@ -80,7 +80,9 @@ A plan is a graph, not a queue. Three things let people build at the same time:
 | What does everyone start from? | The change merged into the default branch: open its PR (specs and `plan.md`) before the first apply. |
 | Why does `plan.md` not conflict? | A run edits only its own lines: its checkboxes, the `Implemented by:` and `PR:` lines under them, and its own `**Touches:**` line. The frontmatter is written once, by propose. |
 | What if my work needs a path outside my `**Touches:**` line? | Apply adds it to the line. `make check` then fails if someone building at the same time lists it too, before the pull requests conflict. |
-| Who verifies a phase split into groups, or one built against a contract? | Each run verifies its own work. The phase's verification task is checked by a run that has every group of the phase and the code of the phases it depends on: run apply for that phase again once those PRs are merged. |
+| Who verifies a phase split into groups, or one built against a contract? | Each run verifies its own work. The phase's verification task is checked by a run that has every group of the phase and the code of the phases it depends on: run apply for that phase again once those PRs are merged. It exercises in the running app each behaviour the phase's Tests list, and leaves the task unchecked when the app cannot run there. |
+| What does apply report when it stops? | What changed per repo, whether the phase still waits for its verification task, which phases are free, and what got in the way of the run: a task the plan left unclear, a contract that did not match the code, a command or credential that failed. Fix the plan or the workspace from that list. |
+| Which reasoning effort do I run propose and apply at? | Set it yourself, because the default differs by model and by client. Start both at `high`. `created_by` and each `Implemented by:` line record the model and the effort of a run, so compare runs before you lower it. |
 
 `make check` (rule `change-phase-deps`) fails when a phase of an active change has no
 `**Depends on:**` line, one that names anything but earlier phases, or a `(contract)`

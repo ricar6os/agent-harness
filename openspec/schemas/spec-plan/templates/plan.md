@@ -50,4 +50,4 @@ created_by:
 
 #### Verification
 
-- [ ] Run the verification command of every repo this phase touched and check the phase's behaviour in the running app. Fix issues if any.
+- [ ] Run the verification command of every repo this phase touched, then exercise in the running app each behaviour the phase's Tests list. Fix what fails.
