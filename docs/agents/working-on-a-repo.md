@@ -81,14 +81,45 @@ that work:
   The phase's verification task stays unchecked until one run has every group
   of the phase and the code of the phases it depends on: after those PRs merge, run apply for
   that phase once more.
-- **Work built at the same time touches different paths.** Each phase, or each group of it,
-  lists its paths in a `**Touches:**` line, and `make check` (rule `change-plan-touches`) fails
-  when two that are built at the same time share one. Apply adds to its own line the paths it
-  had to change beyond it, so the check sees the conflict before the merge does.
+- **Work built at the same time owns different paths and shares the ones that collect entries.**
+  Each phase, or each group of it, lists its paths in a `**Touches:**` line. A path marked
+  `(shared)` is one the work only adds its own entries to: a route table, a registry, a
+  translation file, a migrations directory, a lock file, a generated client. `make check` (rule
+  `change-plan-touches`) fails when two that are built at the same time list the same path
+  and either leaves the mark out. Apply adds to its own line the paths it had to change beyond
+  it, so the check sees the conflict before the merge does.
+- **The pull request that merges second brings the shared paths up to date**, as
+  "A branch that conflicts with its default branch" says below. A shared path is no reason to
+  make a phase wait, or to change how a repo is organized.
 - **`plan.md` merges without conflicts** because each run edits only its own lines: the
   checkboxes of its tasks, the `Implemented by:` and `PR:` lines under them, and its own
   `**Touches:**` line. Edit nothing
   else in the plan on a phase branch; a change to the plan itself goes in its own PR.
+
+## A branch that conflicts with its default branch
+
+Work built at the same time adds entries to the same files, so the branch that merges second
+often conflicts in them. It makes no difference whether the other branch belongs to someone
+else or to another session of the same person.
+
+1. In each repo of the work whose branch conflicts, fetch and merge the default branch into
+   the branch: `git -C repos/<name> merge origin/<branch>`. Never rebase a pushed branch: that
+   needs a force-push.
+2. Look at where the conflicts are before resolving any. A conflict in a path that the work's
+   `**Touches:**` line does not mark `(shared)` means that two pieces of work changed the same
+   lines. Run `git merge --abort`, then tell the user which paths conflict and with which
+   work. The user decides which side changes.
+3. In a `(shared)` path, keep the entries of both sides, each where the order of the file puts
+   it. Remove and rewrite none. Work outside a plan has no `**Touches:**` line: treat a file
+   as shared only when both sides added entries to it and changed nothing else.
+4. Never merge by hand a file that a command writes (a lock file, a generated client, a
+   generated route tree). Take either side, run the command the repo's instructions give, and
+   commit what it writes.
+5. Run the repo's verification command (step 4 of "Steps"). It finds what git does not: two
+   migrations that follow the same one, an entry added twice. Fix it as the repo's
+   instructions say.
+6. Commit the merge and push. When the branch has an open pull request, update its body with
+   the `create-pull-request` skill.
 
 ## Commits & PRs
 

@@ -1290,21 +1290,25 @@ def check_change_plan_shape(root):
 # 13. change-plan-touches
 # ---------------------------------------------------------------------------------------------
 
+TOUCHES_ITEM_RE = re.compile(r"`([^`]*)`(\s*\(shared\))?")
+
+
 def parse_touches(value):
-    """The paths of a `**Touches:**` value, `none` being []: each one normalized, without `./` or a trailing `/`.
+    """The paths of a `**Touches:**` value as (path, shared) pairs, `none` being []: each path normalized,
+    without `./` or a trailing `/`, and shared when `(shared)` follows it.
 
     None when the value is not a list of paths in backticks, or a path is absolute, has `..` or a wildcard."""
     if value == "none":
         return []
-    items = re.findall(r"`([^`]*)`", value)
-    if not items or re.sub(r"`[^`]*`", "", value).strip(", \t"):
+    items = TOUCHES_ITEM_RE.findall(value)
+    if not items or TOUCHES_ITEM_RE.sub("", value).strip(", \t"):
         return None
     paths = []
-    for item in items:
+    for item, shared in items:
         path = normalize_rel(item.strip())
         if path is None or re.search(r"[*?\[\]{}]", path):
             return None
-        paths.append(path)
+        paths.append((path, bool(shared)))
     return paths
 
 
@@ -1313,10 +1317,34 @@ def paths_overlap(one, other):
     return one == other or one.startswith(other + "/") or other.startswith(one + "/")
 
 
-@rule("change-plan-touches", "each phase or group of an active change lists the paths it touches, and work built at the same time touches different ones",
+def touches_conflicts(paths, other_paths):
+    """The paths that two `**Touches:**` lines cannot both list, as two sorted lists: the ones neither marks
+    `(shared)`, and the ones only one of them does. Of two paths that overlap, the longer one is named.
+
+    Two shared paths never conflict. A shared path does not conflict with a directory of the other line
+    when that line also lists the path, or a directory that holds it, as shared."""
+    def shares(listed, path):
+        return any(shared and (path == own or path.startswith(own + "/")) for own, shared in listed)
+
+    owned, mixed = set(), set()
+    for one, one_shared in paths:
+        for other, other_shared in other_paths:
+            if not paths_overlap(one, other) or (one_shared and other_shared):
+                continue
+            if one_shared != other_shared:
+                if shares(other_paths, one) if one_shared else shares(paths, other):
+                    continue
+                mixed.add(max(one, other, key=len))
+            else:
+                owned.add(max(one, other, key=len))
+    return sorted(owned), sorted(mixed)
+
+
+@rule("change-plan-touches", "each phase or group of an active change lists the paths it touches, and work built at the same time lists the same path only as `(shared)`",
       "openspec/schemas/spec-plan/schema.yaml")
 def check_change_plan_touches(root):
-    """Two runs that edit one file conflict when they merge.
+    """Two runs that rewrite one file conflict when they merge; two that only add their own entries to it
+    conflict at most in those entries, so both may list the path as `(shared)`.
 
     Work is built at the same time when it is two groups of one phase, or two phases where the later one
     does not wait for the code of the earlier: no plain dependency leads to it, and a `(contract)` one does
@@ -1365,8 +1393,8 @@ def check_change_plan_touches(root):
                 paths = parse_touches(value)
                 if paths is None:
                     bad(line, "`**Touches:**` must be `none` or paths in backticks separated by commas, from the root "
-                              "of their repo, without wildcards or `..`; it is %r. A directory covers everything under it."
-                        % value)
+                              "of their repo, without wildcards or `..`; it is %r. A directory covers everything under it, "
+                              "and `(shared)` after a path says the work only adds its own entries to it." % value)
                     continue
                 units.append((phase, name, repo, line, paths))
 
@@ -1388,16 +1416,23 @@ def check_change_plan_touches(root):
                 same_phase = phase is other_phase
                 if repo != other_repo or (not same_phase and other_phase["number"] in waits[phase["number"]]):
                     continue
-                shared = sorted(set(max(a, b, key=len) for a in paths for b in other_paths if paths_overlap(a, b)))
-                if not shared:
-                    continue
+                owned, mixed = touches_conflicts(paths, other_paths)
                 if same_phase:
-                    fix = "Give each path to one group, or move that edit to a phase this one depends on."
+                    fix = "give each path to one group, or move that edit to a phase this one depends on"
                 else:
-                    fix = ("Move that edit to a phase both depend on, or make Phase %d depend on Phase %d without `(contract)`."
+                    fix = ("move that edit to a phase both depend on, or make Phase %d depend on Phase %d without `(contract)`"
                            % (phase["number"], other_phase["number"]))
-                bad(line, "%s and %s are built at the same time and both touch %s: two runs that edit one file "
-                          "conflict when they merge. %s" % (other_name, name, ", ".join("`%s`" % s for s in shared), fix))
+                both = "%s and %s are built at the same time and both touch " % (other_name, name)
+                if owned:
+                    bad(line, both + ", ".join("`%s`" % path for path in owned)
+                        + ": two runs that edit one file conflict when they merge. " + fix[0].upper() + fix[1:]
+                        + ". When both only add their own entries to it (a route table, a registry, a translation "
+                          "file, a generated file), mark it `(shared)` in both lines instead.")
+                if mixed:
+                    bad(line, both + ", ".join("`%s`" % path for path in mixed)
+                        + ", which only one of them marks `(shared)`: the other may rewrite the lines it adds to. "
+                          "Mark it `(shared)` in both lines when both only add their own entries to it; otherwise "
+                        + fix + ".")
     return out
 
 

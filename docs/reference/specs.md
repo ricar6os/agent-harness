@@ -65,9 +65,11 @@ A plan is a graph, not a queue. Three things let people build at the same time:
 - **Groups of one phase.** Each group has its tasks under its own heading and can be taken by
   a different person, who builds it against the phase's contracts. A group is a repo of the
   phase (`#### api`), or a part of its one repo (`#### backend`, `#### ui`).
-- **Paths that do not overlap.** Each phase, or each group of it, lists the paths it changes
-  in a `**Touches:**` line. Two that are built at the same time must not share a path, so
-  their pull requests do not conflict.
+- **Paths that are owned or shared.** Each phase, or each group of it, lists the paths it
+  changes in a `**Touches:**` line. Two that are built at the same time list the same path
+  only when both mark it `(shared)`: a file or directory each only adds its own entries to,
+  such as a route table, a translation file, the migrations or a generated client. Their pull
+  requests then conflict at most in those entries, and the second to merge keeps both.
 
 | Question | Answer |
 | --- | --- |
@@ -79,7 +81,9 @@ A plan is a graph, not a queue. Three things let people build at the same time:
 | Where do people see what is free? | In the tracker: one issue per phase, blocked by the issues of the phases it waits for, and one sub-issue per group of a phase split into groups. |
 | What does everyone start from? | The change merged into the default branch: open its PR (specs and `plan.md`) before the first apply. |
 | Why does `plan.md` not conflict? | A run edits only its own lines: its checkboxes, the `Implemented by:` and `PR:` lines under them, and its own `**Touches:**` line. The frontmatter is written once, by propose. |
-| What if my work needs a path outside my `**Touches:**` line? | Apply adds it to the line. `make check` then fails if someone building at the same time lists it too, before the pull requests conflict. |
+| What if my work needs a path outside my `**Touches:**` line? | Apply adds it to the line, with `(shared)` when it only added its own entries. `make check` then fails if someone building at the same time lists it too and one of the two leaves the mark out, before the pull requests conflict. |
+| Two phases add to the same file. Does one have to wait? | No. Both mark the path `(shared)` and are built at the same time. Apply adds its entries where the order of the file puts them and changes no other line. The pull request that merges second merges the default branch into its branch, keeps the entries of both sides, generates a generated file again and runs the repo's check ([how](../agents/working-on-a-repo.md#a-branch-that-conflicts-with-its-default-branch)). |
+| Should the plan change the repo so that no file is shared? | No. A route table, one translation file per language or a generated file kept in version control are normal, and a plan never reorganizes a repo only to keep the paths of two phases apart. Whether a repo is organized another way is that repo's own decision. |
 | Who verifies a phase split into groups, or one built against a contract? | Each run verifies its own work. The phase's verification task is checked by a run that has every group of the phase and the code of the phases it depends on: run apply for that phase again once those PRs are merged. It exercises in the running app each behaviour the phase's Tests list, and leaves the task unchecked when the app cannot run there. |
 | What does apply report when it stops? | What changed per repo, whether the phase still waits for its verification task, which phases are free, and what got in the way of the run: a task the plan left unclear, a contract that did not match the code, a command or credential that failed. Fix the plan or the workspace from that list. |
 | Which reasoning effort do I run propose and apply at? | Set it yourself, because the default differs by model and by client. Start both at `high`. `created_by` and each `Implemented by:` line record the model and the effort of a run, so compare runs before you lower it. |
@@ -90,7 +94,8 @@ dependency on a phase that lists no contracts. Rule `change-plan-shape` fails wh
 cannot be split as its `**Repos:**` line says: a repo that is not in `repos.json`, a repo
 without its `#### <repo>` heading, a task above the headings, or a phase number used twice.
 Rule `change-plan-touches` fails when a phase or a group has no `**Touches:**` line, or when
-two that are built at the same time list overlapping paths of one repo.
+two that are built at the same time list overlapping paths of one repo and do not both mark
+them `(shared)`.
 
 `openspec/specs/` holds the main specs, updated when a change is archived.
 

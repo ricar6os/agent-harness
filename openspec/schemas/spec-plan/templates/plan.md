@@ -30,7 +30,7 @@ created_by:
 
 **Repos:** <!-- api → web (multi-repo workspaces only) -->
 
-**Touches:** <!-- `path/`, `path/to/file` (only in a phase without group headings) -->
+**Touches:** <!-- only in a phase without group headings: `path/`, `path/to/file`, `path/to/route-table` (shared) -->
 
 **Contracts**
 
@@ -44,7 +44,7 @@ created_by:
 
 #### <!-- group (only when the phase is split: a repo of the Repos line, or a part of the one repo) -->
 
-**Touches:** <!-- `path/`, `path/to/file`, from the root of the group's repo -->
+**Touches:** <!-- from the root of the group's repo: `path/`, `path/to/file`, `path/to/route-table` (shared) -->
 
 - [ ] <!-- task -->
 
