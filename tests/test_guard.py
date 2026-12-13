@@ -981,6 +981,22 @@ class InstructionsAdapterTests(unittest.TestCase):
         self.assertEqual("", self.hook("codex", "Bash", {"command": "sed -n '1,200p' repos/app/AGENTS.md"}, session_id="s1"))
         self.assertEqual("", self.hook("codex", *patch, session_id="s1", turn_id="t2"))
 
+    def test_codex_compaction_requires_a_fresh_read_in_that_session(self):
+        patch = ("apply_patch", {"command": PATCH % "repos/app/src/a.py"})
+        read = ("Bash", {"command": "cat repos/app/AGENTS.md"})
+        for session in ("s1", "s2"):
+            self.assertEqual("", self.hook("codex", *read, session_id=session))
+            self.assertEqual("", self.hook("codex", *patch, session_id=session))
+
+        for trigger in ("auto", "manual"):
+            with self.subTest(trigger=trigger):
+                event = {"hook_event_name": "PostCompact", "session_id": "s1", "trigger": trigger}
+                self.assertEqual("", self.call("codex", event))
+                self.assertIn("read %s before" % self.rules, self.hook("codex", *patch, session_id="s1"))
+                self.assertEqual("", self.hook("codex", *patch, session_id="s2"))
+                self.assertEqual("", self.hook("codex", *read, session_id="s1"))
+                self.assertEqual("", self.hook("codex", *patch, session_id="s1"))
+
     def test_opencode(self):
         edit = ("edit", {"path": "repos/app/src/a.py"})
         self.assertIn("read %s before" % self.rules, self.opencode(*edit, session="ses_1"))
@@ -1011,10 +1027,14 @@ class ShippedConfigTests(unittest.TestCase):
         self.assertEqual(group["hooks"][0]["command"], compact["hooks"][0]["command"])
 
     def test_codex_hooks(self):
-        group = json.loads((REPO / ".codex" / "hooks.json").read_text())["hooks"]["PreToolUse"][0]
-        self.assertIn("Bash", group["matcher"])
+        hooks = json.loads((REPO / ".codex" / "hooks.json").read_text())["hooks"]
+        group = hooks["PreToolUse"][0]
+        self.assertEqual("Bash|apply_patch", group["matcher"])
         self.assertIn("--agent codex", group["hooks"][0]["command"])
         self.assertNotIn("show-toplevel", group["hooks"][0]["command"])
+        compact = hooks["PostCompact"][0]
+        self.assertNotIn("matcher", compact)
+        self.assertEqual(group["hooks"][0]["command"], compact["hooks"][0]["command"])
 
     def test_codex_hook_finds_the_workspace_root_from_inside_a_clone(self):
         command = json.loads((REPO / ".codex" / "hooks.json").read_text())["hooks"]["PreToolUse"][0]["hooks"][0]["command"]

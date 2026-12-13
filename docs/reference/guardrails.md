@@ -58,7 +58,7 @@ agent sends decides how far the rule reaches:
 | Agent | Session | Subagents | After a compaction |
 | ----- | ------- | --------- | ------------------ |
 | Claude Code | `session_id` | each has its own reads (`agent_id`), as it has its own context | the `PostCompact` hook of `.claude/settings.json` forgets the reads, so the next edit asks for them again |
-| Codex | `session_id` | not checked | the reads are kept |
+| Codex | `session_id` | not checked | the `PostCompact` hook of `.codex/hooks.json` clears the session's reads after manual or automatic compaction |
 | OpenCode | `sessionID`, which the plugin passes on | not checked | the reads are kept |
 
 The block, the read and the repeated edit were run end to end with Claude Code 2.1.332, Codex
@@ -71,7 +71,7 @@ rest of the guard, the rule covers what it can decide exactly.
 | Agent | Enforced through | `ask` |
 | ----- | ---------------- | ----- |
 | Claude Code | `.claude/settings.json`, a `PreToolUse` hook on `Bash`, `Read`, `Edit`, `Write`, `MultiEdit` and `NotebookEdit`, and a `PostCompact` hook (see "Repository instructions") | the user is prompted to confirm |
-| Codex | `.codex/hooks.json`, a `PreToolUse` hook on shell commands and `apply_patch`; the hook walks up from the session directory to the nearest folder holding `repos.json` and `scripts/guard.py`, so it runs this workspace's script even from inside `repos/<name>`, and does nothing when there is none. Codex loads project hooks only from a trusted project and asks you to review the hook (`/hooks`) once | hooks cannot ask: the call is blocked with a reason telling the agent to ask you to run the command or confirm |
+| Codex | `.codex/hooks.json` runs `PreToolUse` on shell commands and `apply_patch`, and `PostCompact` after compaction. Both walk up from the session directory to the nearest folder holding `repos.json` and `scripts/guard.py`. They do nothing if there is none. See [Codex hook setup](workspace.md#codex-hook-setup). | the hook blocks the call and tells the agent to ask you to run the command or confirm |
 | OpenCode | `.opencode/plugins/guard.js`, a plugin hook on `tool.execute.before`. A plain object with no package import, only Node built-ins (see below) | same as Codex: blocked, with the same reason |
 
 Any other agent is not enforced.
