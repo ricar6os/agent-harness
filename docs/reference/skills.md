@@ -12,7 +12,10 @@ The kinds of skills in a meta workspace and how repo skills reach the agents.
     `sync-repos` clones and updates the repos, and only works in a meta.
   - _Vendored_ (`create-rule`, `deterministify`, `openspec-create-spec-from-code` from
     [CodelyTV/agent-harness](https://github.com/CodelyTV/agent-harness)): upstream skills pinned
-    in `skills-lock.json`, never edited here. Update one with `npx skills update <name>`.
+    in `skills-lock.json`. Update upstream files with `npx skills update <name>`. The harness
+    adds only Codex invocation metadata for `deterministify` and `openspec-create-spec-from-code`.
+    Keep their `agents/openai.yaml` files when updating. Setting `policy.allow_implicit_invocation`
+    to `false` matches Claude Code's `disable-model-invocation: true` so only the user starts them.
   - _OpenSpec's workflow skills_ (`openspec-propose` and the others): installed in a meta by
     `openspec init --scope project`, owned by that meta. To change what they do, change the
     schema or `openspec/config.yaml`.

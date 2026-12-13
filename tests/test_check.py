@@ -470,6 +470,15 @@ class SkillExposureTests(Base):
     def test_green(self):
         self.assertClean(self.rule("skill-exposure"))
 
+    def test_user_invoked_skills_require_explicit_invocation_in_both_clients(self):
+        for name in ("deterministify", "openspec-create-spec-from-code"):
+            with self.subTest(skill=name):
+                claude = REPO / ".claude" / "skills" / name / "SKILL.md"
+                codex = REPO / ".agents" / "skills" / name / "agents" / "openai.yaml"
+                self.assertEqual("true", check.frontmatter_value(check.frontmatter(claude.read_text()),
+                                                                 "disable-model-invocation"))
+                self.assertRegex(codex.read_text(), r"(?m)^policy:\n  allow_implicit_invocation: false$")
+
     def test_name_mismatch(self):
         write(self.ws, ".agents/skills/demo/SKILL.md", "---\nname: other\ndescription: d\n---\n")
         self.assertViolation(self.rule("skill-exposure"), "skill-exposure", 'frontmatter name is "other" but the directory is "demo"')

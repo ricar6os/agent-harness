@@ -95,6 +95,16 @@ branch before committing (step 3 of [`docs/agents/working-on-a-repo.md`](../agen
 worktree leaves a stale entry in the main clone, which the next sync prunes. Set
 `META_REPO_WORKTREES=0` to clone instead.
 
+### Codex hook setup
+
+Trust the workspace in Codex, then open `/hooks` and review `SessionStart`, `PreToolUse` and
+`PostCompact`. Codex skips each new or changed hook until you approve its definition. Start a
+new session to run the sync hook. Keep approvals in your user configuration.
+
+In a linked Git worktree, check the source path shown by `/hooks`. Codex can load the definitions
+from the main checkout even when the scripts run in the worktree. A hook added on a branch
+will then appear once the main checkout includes it.
+
 ### Sync at session start
 
 A `SessionStart` hook runs `scripts/session-sync.sh` when a session starts or resumes: in Claude
